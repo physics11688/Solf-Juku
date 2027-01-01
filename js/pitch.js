@@ -83,9 +83,9 @@ globalThis.SJ = globalThis.SJ || {};
     }
   }
   // 楽譜を通して歌ったときの、1音ごとの採点。出だしのしゃくりは少し見逃す。
-  function scorePerformance(rows, frames, { fold = true, latency = 0 } = {}) {
+  function scorePerformance(rows, frames, { fold = true, latency = 0, onset = .25, onsetMax = .12 } = {}) {
     return rows.filter(r => r.type === 'note').map(r => {
-      const len = r.t1 - r.t0, a = r.t0 + Math.min(.12, len * .25) + latency, b = r.t1 - Math.min(.05, len * .1) + latency;
+      const len = r.t1 - r.t0, a = r.t0 + Math.min(onsetMax, len * onset) + latency, b = r.t1 - Math.min(.05, len * .1) + latency;
       const inside = frames.filter(f => f.t >= a && f.t <= b), voiced = inside.filter(f => f.midi !== null);
       if (!inside.length || voiced.length < Math.max(2, inside.length * .3)) return { ...r, cents: null, sung: null, grade: MISS, silent: true };
       const all = voiced.map(f => centsFrom(r.concert, f.midi, fold)), c = median(all);

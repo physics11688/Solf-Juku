@@ -1,0 +1,13 @@
+// 伴奏がマイクに回り込んだときの採点。黙っていて点が入る割合と、正しく歌ったときに点が入る割合を調べる。
+// 使い方: node tests/bleed.cjs （ffmpeg が必要）
+const { execFileSync } = require('child_process'), path = require('path'), { Worker, isMainThread, workerData, parentPort } = require('worker_threads'), R = path.join(__dirname, '..');
+for (const f of ['glyphs', 'theory', 'pitch', 'livedata']) require(path.join(R, 'js', f + '.js')); const SJ = globalThis.SJ;
+if (isMainThread) { Promise.all(SJ.LIVES.map(v => new Promise((ok, no) => new Worker(__filename, { workerData: v.id }).on('message', ok).on('error', no)))).then(rs => {
+  for (const k of Object.keys(rs[0])) { const [a, n] = rs.reduce((s, r) => [s[0] + r[k][0], s[1] + r[k][1]], [0, 0]); console.log(k, `${a}/${n}音で点が入る (${(a / n * 100).toFixed(1)}%)  曲別 ${rs.map(r => Math.round(r[k][0] / r[k][1] * 100)).join(' ')}`); } }); }
+else { const v = SJ.LIVES[workerData - 1], sr = 24000, raw = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(R, v.file), '-ac', '1', '-ar', String(sr), '-f', 'f32le', '-'], { maxBuffer: 1e9 }), b = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4), u = 60 / v.bpm, out = {};
+  const t0 = SJ.tonicMidiNear(v.fifths, 60), notes = v.phrases.flatMap(([bar, q]) => { let p = bar * 4; return q.map(([d, l]) => { const n = { type: 'note', concert: SJ.degreeNote(t0, v.fifths, d).midi, t0: p * u, t1: (p + l) * u }; p += l; return n; }); });
+  const rmsB = Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length), N = 2048, buf = new Float32Array(N);
+  const run = (voice, db, dip) => { const g0 = .1 / rmsB * 10 ** (-db / 20); const g = g0 * (dip ? DIP : 1), floor = Math.max(.0025, dip ? leak * g0 * DIP * 2.5 : 0); let hit = 0; for (const n of notes) { const fr = [], f = v.a4 * 2 ** ((n.concert - 69) / 12); for (let t = n.t0; t < n.t1; t += .03) { const s = Math.floor(t * sr) - N; let e = 0; for (let i = 0; i < N; i++) { const q = s + i, ph = 2 * Math.PI * f * q / sr; buf[i] = (b[q] || 0) * g; if (voice) for (let h = 1; h < 8; h++) buf[i] += .1 * Math.sin(ph * h) / h; e += buf[i] ** 2; }
+      const r = SJ.detect(buf, sr, 65, 1400); fr.push({ t, midi: r.f && r.conf > CONF && r.rms > floor ? SJ.toMidi(r.f, v.a4) : null }); } if (SJ.scorePerformance([n], fr, { onset: .35, onsetMax: .3 })[0].grade.points > 0) hit++; } return [hit, notes.length]; };
+  const lv = []; for (let s = 0; s + 4096 < v.bars * 4 * u * sr; s += 4096) { let e = 0; for (let i = s; i < s + 4096; i++) e += b[i] ** 2; lv.push(Math.sqrt(e / 4096)); } const leak = SJ.median(lv);
+  const CONF = .82, DIP = .12; for (const dip of [0, 1]) { const k = dip ? '［対策あり］' : '［対策なし］'; out[k + '黙っている'] = run(false, 0, dip); for (const db of [-6, 0, 6, 12]) out[`${k}歌声と伴奏の差${db}dB`] = run(true, db, dip); } parentPort.postMessage(out); }

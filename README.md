@@ -6,14 +6,21 @@
 
 | 教科 | 内容 |
 |---|---|
-| うたう | 黒板の音符を歌う。8つの授業 ×「まねっこ（お手本あり）」「主音だけ」「自力（主音は最初の1回）」 |
+| ライブ | Beat Paradise の曲に合わせ、仲間が歌った1小節を歌い返す。声の高さでキャラクターが動く。会場がもりあがると次の会場が開く（全8会場） |
+| れんしゅう | 1音ずつ歌う。8つの授業 ×「まねっこ（お手本あり）」「主音だけ」「自力（主音は最初の1回）」 |
 | ききとり | 主音のあとの音を、自分の楽器の音名で答える |
-| 移調 | 楽譜の音と実音を行き来する10問。早見表つき |
-| 楽譜 | 写真の楽譜を読み取って鳴らす・直す・歌って採点。ほかの楽器の楽譜は自分用に移調 |
+| いちょう | 楽譜の音と実音を行き来する10問。早見表つき |
+| 楽譜 | 写真の楽譜を読み取って鳴らす・直す・歌って採点・ライブにする。ほかの楽器の楽譜は自分用に移調 |
 
 - 判定は 花丸（±15セント）・◎（±30）・○（±50）。オクターブ違いは同じ音とみなします。
 - 花丸がたまると、10級から師範まで昇級します。まちがえやすい音は、次の出題で少し出やすくなります。
 - 記録と楽譜は、使っているブラウザの中だけに保存します。音声と写真は外へ送りません。
+
+## ライブの伴奏と採点
+
+`scripts/make_live.py` が、Beat Paradise の音源から8曲の冒頭を切り出し、録音の響きを小節ごとに調べて、伴奏に合う旋律を作ります（`js/livedata.js`）。
+
+スピーカーで遊ぶときは、自分の小節だけ伴奏を12%に下げ、仲間の小節で測った回り込みより十分大きい音だけを声とみなします。伴奏8曲と合成した歌声を混ぜた計算（284音）では、黙っていて点が入る割合は17.6%から0%に、声と伴奏が同じ大きさのときに正しい音が認められる割合は41.5%から100%になりました（`node tests/bleed.cjs`）。
 
 ## 写真の読み取り
 
@@ -41,7 +48,10 @@ node tests/browser.cjs /tmp/shots   # Playwright が必要
 | `js/omr.js` | 楽譜写真の読み取り（Web Worker） |
 | `js/staff.js` `js/glyphs.js` | 五線譜の描画 |
 | `js/audio.js` | 再生・マイク・時計 |
+| `js/live.js` `js/livedata.js` | かけあいライブと、その旋律・テンポ |
+| `js/sprites.js` | キャラクターの絵 |
 | `js/app.js` `js/scorepage.js` | 画面 |
+| `scripts/make_live.py` | ライブの伴奏と旋律を作る（ffmpeg、librosa が必要） |
 | `scripts/subset_fonts.py` | 文言を変えたあとにフォントを作り直す |
 | `tests/omr/` | 正解つき楽譜画像の生成と、読み取りの評価 |
 
@@ -50,5 +60,5 @@ node tests/browser.cjs /tmp/shots   # Playwright が必要
 ## 引き継いだもの・使っているもの
 
 - [音あわ音](https://github.com/physics11688/Otoawane)：楽器の移調表、A=442Hz、マイクを始める手順
-- [Beat Paradise](https://github.com/physics11688/Beat-Paradise)：実際に鳴っている時刻での同期、連続とランク、成績とひとこと助言
-- Bravura（Steinberg）、Yusei Magic、Zen Maru Gothic：SIL OFL 1.1（`licenses/`）。Bravura の輪郭は VexFlow 4.2.5 から抽出
+- [Beat Paradise](https://github.com/physics11688/Beat-Paradise)：実際に鳴っている時刻での同期、連続とランク、成績とひとこと助言、ライブの伴奏（[ACE Music](https://acemusic.ai) で生成）
+- Bravura（Steinberg）、Mochiy Pop One、Zen Maru Gothic：SIL OFL 1.1（`licenses/`）。Bravura の輪郭は VexFlow 4.2.5 から抽出
