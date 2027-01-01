@@ -1,0 +1,164 @@
+// 音楽理論：移調、音名、調号、出題。DOMに触らない純粋な関数だけを置く。
+globalThis.SJ = globalThis.SJ || {};
+(() => {
+  const NAT = [0, 2, 4, 5, 7, 9, 11];
+  const SOLFA = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'];
+  const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6];
+  const mod = (a, n) => ((a % n) + n) % n;
+
+  // shift = 記譜音 − 実音（半音）。音あわ音 (Otoawane) の移調表と同じ値。
+  // steps = 同じ移調を音名の段数で数えたもの。base = 練習の主音を置くあたりの記譜音。
+  const INSTRUMENTS = [
+    { id: 'piccolo', name: 'ピッコロ', shift: -12, steps: -7, clef: 'treble', base: 72, fifths: -2 },
+    { id: 'flute', name: 'フルート', shift: 0, steps: 0, clef: 'treble', base: 70, fifths: -2 },
+    { id: 'oboe', name: 'オーボエ', shift: 0, steps: 0, clef: 'treble', base: 65, fifths: -2 },
+    { id: 'bassoon', name: 'ファゴット', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2 },
+    { id: 'eb-clarinet', name: 'E♭クラリネット', shift: -3, steps: -2, clef: 'treble', base: 65, fifths: 0 },
+    { id: 'bb-clarinet', name: 'B♭クラリネット', shift: 2, steps: 1, clef: 'treble', base: 60, fifths: 0 },
+    { id: 'bass-clarinet', name: 'バスクラリネット', shift: 14, steps: 8, clef: 'treble', base: 60, fifths: 0 },
+    { id: 'soprano-sax', name: 'ソプラノサックス', shift: 2, steps: 1, clef: 'treble', base: 65, fifths: 0 },
+    { id: 'alto-sax', name: 'アルトサックス', shift: 9, steps: 5, clef: 'treble', base: 65, fifths: 0 },
+    { id: 'tenor-sax', name: 'テナーサックス', shift: 14, steps: 8, clef: 'treble', base: 65, fifths: 0 },
+    { id: 'baritone-sax', name: 'バリトンサックス', shift: 21, steps: 12, clef: 'treble', base: 65, fifths: 0 },
+    { id: 'bb-trumpet', name: 'B♭トランペット／コルネット', shift: 2, steps: 1, clef: 'treble', base: 60, fifths: 0 },
+    { id: 'f-horn', name: 'Fホルン', shift: 7, steps: 4, clef: 'treble', base: 60, fifths: 0 },
+    { id: 'trombone', name: 'トロンボーン', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2 },
+    { id: 'euphonium', name: 'ユーフォニアム（ヘ音記号）', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2 },
+    { id: 'euphonium-tc', name: 'ユーフォニアム（ト音記号）', shift: 14, steps: 8, clef: 'treble', base: 60, fifths: 0 },
+    { id: 'tuba', name: 'チューバ', shift: 0, steps: 0, clef: 'bass', base: 41, fifths: -2 },
+    { id: 'double-bass', name: 'コントラバス', shift: 12, steps: 7, clef: 'bass', base: 46, fifths: -2 },
+    { id: 'concert', name: '打楽器・その他（実音）', shift: 0, steps: 0, clef: 'treble', base: 60, fifths: 0 },
+  ];
+  const instrument = id => INSTRUMENTS.find(i => i.id === id) || INSTRUMENTS.find(i => i.id === 'bb-trumpet');
+
+  // d = 音名の通し番号（C4 = 28）。alter = −1/0/+1。
+  const midiOf = (d, alter = 0) => 12 * (Math.floor(d / 7) + 1) + NAT[mod(d, 7)] + alter;
+  function keyAlters(fifths) {
+    const out = Array(7).fill(0);
+    for (let i = 0; i < Math.min(7, Math.abs(fifths)); i++) {
+      if (fifths > 0) out[SHARP_ORDER[i]] = 1; else out[SHARP_ORDER[6 - i]] = -1;
+    }
+    return out;
+  }
+  // 主音の音名（0 = ド）。五度圏を1つ進むごとに音名は4つ進む。
+  const tonicLetter = fifths => mod(fifths * 4, 7);
+  function tonicMidiNear(fifths, base) {
+    const l = tonicLetter(fifths), pc = mod(NAT[l] + keyAlters(fifths)[l], 12);
+    return base + mod(pc - base + 6, 12) - 6;
+  }
+  // MIDI番号をその調で自然な綴りにする。
+  function spell(midi, fifths = 0) {
+    const ks = keyAlters(fifths), pc = mod(midi, 12);
+    let l = [0, 1, 2, 3, 4, 5, 6].find(i => mod(NAT[i] + ks[i], 12) === pc), alter;
+    if (l !== undefined) alter = ks[l];
+    else {
+      const prefer = fifths < 0 ? [0, -1, 1] : [0, 1, -1];
+      for (const a of prefer) { l = NAT.findIndex(n => mod(n + a, 12) === pc); if (l >= 0) { alter = a; break; } }
+    }
+    const d = 7 * Math.round((midi - alter - NAT[l]) / 12 - 1) + l;
+    return { d, alter };
+  }
+  const mark = a => ({ '-2': '𝄫', '-1': '♭', 0: '', 1: '♯', 2: '𝄪' })[a] ?? '';
+  const solfa = n => SOLFA[mod(n.d, 7)] + mark(n.alter);
+  // 実音は合奏で使う言い方（英語音名）で示す。
+  const english = n => LETTERS[mod(n.d, 7)] + mark(n.alter);
+  const concertName = midi => english(spell(midi, -2));
+
+  // 調号・音名ごと移調する（半音 semis、音名 steps 段）。
+  function transposeKey(fifths, semis) {
+    const raw = fifths + mod(semis * 7, 12);
+    return [raw, raw - 12, raw - 24].reduce((a, b) => Math.abs(b) < Math.abs(a) ? b : a);
+  }
+  function transposeScore(score, semis, steps) {
+    const fifths = transposeKey(score.fifths, semis);
+    // 異名同音の調へ回り込んだときは、音名の段数もそろえる。
+    const want = mod(tonicLetter(score.fifths) + steps, 7), got = tonicLetter(fifths);
+    let adj = mod(got - want, 7); if (adj > 3) adj -= 7;
+    const ks = keyAlters(fifths);
+    const items = withAlters(score).map(n => {
+      if (n.type !== 'note') return { ...n };
+      const midi = midiOf(n.d, n.alter) + semis;
+      let d = n.d + steps + adj, alter = midi - midiOf(d, 0);
+      if (Math.abs(alter) > 1) { const s = spell(midi, fifths); d = s.d; alter = s.alter; }
+      const { alter: _a, ...rest } = n;
+      return { ...rest, d, acc: alter === ks[mod(d, 7)] ? null : alter };
+    });
+    // 小節内の臨時記号の効き方が変わるので、必要な記号をすべて書き直す。
+    const state = new Map();
+    for (const n of items) {
+      if (n.type === 'bar') { state.clear(); continue; }
+      if (n.type !== 'note') continue;
+      const natural = ks[mod(n.d, 7)], actual = n.acc === null ? natural : n.acc;
+      const current = state.has(n.d) ? state.get(n.d) : natural;
+      n.acc = actual === current ? null : actual; state.set(n.d, actual);
+    }
+    return { ...score, fifths, items };
+  }
+  // 調号と小節内の臨時記号から、各音の実際の変化を求める。
+  function withAlters(score) {
+    const ks = keyAlters(score.fifths), state = new Map();
+    return score.items.map(n => {
+      if (n.type === 'bar') { state.clear(); return n; }
+      if (n.type !== 'note') return n;
+      if (n.acc !== null && n.acc !== undefined) state.set(n.d, n.acc);
+      return { ...n, alter: state.has(n.d) ? state.get(n.d) : ks[mod(n.d, 7)] };
+    });
+  }
+  const beatsOf = n => n.type === 'bar' ? 0 : n.dur * (n.dot ? 1.5 : 1);
+  function timeline(score, shift) {
+    let t = 0;
+    return withAlters(score).map((n, i) => {
+      const b = beatsOf(n), row = { i, type: n.type, start: t, beats: b };
+      if (n.type === 'note') { row.written = midiOf(n.d, n.alter); row.concert = row.written - shift; row.label = solfa(n); }
+      t += b; return row;
+    }).filter(r => r.type !== 'bar');
+  }
+
+  // 授業の内容。deg = 音階の何番目か（0 = 主音）、c = 半音の変化。
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const LESSONS = [
+    { id: 1, title: 'はじめの3音', note: '主音からとなりへ', degs: range(0, 2), leap: 2 },
+    { id: 2, title: '5つの音', note: '主音から5番目まで', degs: range(0, 4), leap: 2 },
+    { id: 3, title: '主和音', note: '和音の音をとぶ', degs: [0, 2, 4, 7], leap: 9 },
+    { id: 4, title: '音階', note: '1オクターブ、となりの音', degs: range(0, 7), leap: 2 },
+    { id: 5, title: 'とびこえ', note: '3度より広くとぶ', degs: range(0, 7), leap: 9, min: 2 },
+    { id: 6, title: '主音より下', note: '下の5番目から上の5番目', degs: range(-3, 4), leap: 9 },
+    { id: 7, title: '♯と♭', note: '音階にない音', degs: range(0, 7), leap: 4, chroma: .45 },
+    { id: 8, title: '卒業試験', note: 'ぜんぶ混ぜて', degs: range(-3, 9), leap: 9, chroma: .3 },
+  ];
+  function degreeNote(tonic, fifths, deg, c = 0) {
+    const root = spell(tonic, fifths), d = root.d + deg, alter = keyAlters(fifths)[mod(d, 7)] + c;
+    return { d, alter, deg, c, midi: midiOf(d, alter) };
+  }
+  // weakness(midi) が大きい音ほど出やすくする。
+  function makeQuestions(lesson, tonic, fifths, count = 10, rng = Math.random, weakness = () => 0) {
+    const out = []; let prev = 0;
+    for (let i = 0; i < count; i++) {
+      let pool = [];
+      for (const deg of lesson.degs) {
+        const gap = Math.abs(deg - prev);
+        if (gap > lesson.leap || (i && gap === 0) || (lesson.min && gap < lesson.min)) continue;
+        pool.push(degreeNote(tonic, fifths, deg));
+      }
+      if (lesson.chroma && i && rng() < lesson.chroma) {
+        const chromatic = [];
+        for (const n of pool) for (const c of [-1, 1]) {
+          const x = degreeNote(tonic, fifths, n.deg, c);
+          const inScale = keyAlters(fifths).some((a, l) => mod(NAT[l] + a, 12) === mod(x.midi, 12));
+          if (!inScale && Math.abs(x.alter) <= 1) chromatic.push(x);
+        }
+        if (chromatic.length) pool = chromatic;
+      }
+      if (!pool.length) pool = lesson.degs.filter(x => x !== prev).map(x => degreeNote(tonic, fifths, x));
+      const weights = pool.map(n => 1 + Math.min(3, Math.max(0, weakness(n.midi))));
+      let r = rng() * weights.reduce((a, b) => a + b, 0), k = 0;
+      while (k < pool.length - 1 && (r -= weights[k]) >= 0) k++;
+      out.push(pool[k]); prev = pool[k].deg;
+    }
+    return out;
+  }
+
+  Object.assign(SJ, { NAT, SOLFA, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
+    concertName, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark });
+})();

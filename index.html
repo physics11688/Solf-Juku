@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ソルフェー塾 — 移調楽器のための音程練習</title>
+<meta name="description" content="吹奏楽部員のための音程練習アプリ。自分の楽器の楽譜を見て歌うと、マイクで採点。写真の楽譜を読み取って鳴らすこともできます。">
+<meta name="theme-color" content="#1d4437">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>このアプリはJavaScriptを使います。</noscript>
+<script src="js/glyphs.js"></script><script src="js/theory.js"></script><script src="js/pitch.js"></script><script src="js/staff.js"></script><script src="js/audio.js"></script><script src="js/songs.js"></script><script src="js/app.js"></script><script src="js/scorepage.js"></script>
+<script>SJ.boot();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>

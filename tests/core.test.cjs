@@ -1,0 +1,36 @@
+const test=require('node:test'),assert=require('node:assert');
+require('../js/theory.js');require('../js/pitch.js');const S=globalThis.SJ;
+test('移調：代表的な楽器の記譜ドの実音',()=>{
+ const want={'bb-trumpet':'B♭','bb-clarinet':'B♭','eb-clarinet':'E♭','alto-sax':'E♭','baritone-sax':'E♭','tenor-sax':'B♭','f-horn':'F','flute':'C','double-bass':'C'};
+ for(const [id,n] of Object.entries(want))assert.equal(S.concertName(60-S.instrument(id).shift),n,id);
+ assert.equal(60-S.instrument('alto-sax').shift,51);assert.equal(60-S.instrument('eb-clarinet').shift,63);
+});
+test('移調：半音数と音名の段数が食い違わない',()=>{for(const i of S.INSTRUMENTS){const d=28-i.steps,diff=(60-i.shift)-S.midiOf(d);assert.ok(Math.abs(diff)<=1,i.id)}});
+test('綴りは全調・全音域でMIDIに戻る',()=>{for(let f=-7;f<=7;f++)for(let m=24;m<100;m++){const s=S.spell(m,f);assert.equal(S.midiOf(s.d,s.alter),m);assert.ok(Math.abs(s.alter)<=1)}});
+test('主音',()=>{const names=['ド♭','ソ♭','レ♭','ラ♭','ミ♭','シ♭','ファ','ド','ソ','レ','ラ','ミ','シ','ファ♯','ド♯'];for(let f=-7;f<=7;f++)assert.equal(S.solfa(S.spell(S.tonicMidiNear(f,60),f)),names[f+7])});
+test('楽譜の移調は鳴る高さを変えず、往復で元に戻る',()=>{
+ const items=[];for(let d=24;d<40;d++){items.push({type:'note',d,acc:d%3?null:d%2?1:-1,dur:1});if(d%4===0)items.push({type:'bar'})}
+ for(let f=-6;f<=6;f++)for(const i of S.INSTRUMENTS){const a={fifths:f,items},b=S.transposeScore(a,i.shift,i.steps);
+  assert.ok(Math.abs(b.fifths)<=6);
+  assert.deepEqual(S.timeline(b,i.shift).map(r=>r.concert),S.timeline(a,0).map(r=>r.concert),f+i.id);}
+ const c=S.transposeScore({fifths:-2,items:[{type:'note',d:27,acc:null,dur:1}]},2,1);assert.equal(c.fifths,0);assert.deepEqual([c.items[0].d,c.items[0].acc],[28,null]);
+});
+test('臨時記号は小節線まで効く',()=>{const r=S.timeline({fifths:0,items:[{type:'note',d:31,acc:1,dur:1},{type:'note',d:31,acc:null,dur:1},{type:'bar'},{type:'note',d:31,acc:null,dur:1}]},0);assert.deepEqual(r.map(x=>x.written),[66,66,65])});
+test('出題は範囲と跳躍を守る',()=>{for(const l of S.LESSONS)for(let k=0;k<200;k++){const q=S.makeQuestions(l,60,0,10);let p=0;q.forEach((n,i)=>{assert.ok(l.degs.includes(n.deg));if(i)assert.notEqual(n.deg,p);assert.ok(Math.abs(n.deg-p)<=l.leap);p=n.deg;assert.equal(S.midiOf(n.d,n.alter),n.midi)})}});
+const tone=(f,sr,n,h,noise=0)=>Float32Array.from({length:n},(_,i)=>{let v=0;h.forEach((a,k)=>{if(f*(k+1)<sr/2)v+=a*Math.sin(2*Math.PI*f*(k+1)*i/sr+k*1.3)});return v*.2+noise*(Math.random()-.5)});
+test('音程検出：声と楽器の音域で5セント以内',()=>{
+ const voice=[1,.7,.5,.35,.2,.1],weakF0=[.12,1,.7,.4,.3],odd=[1,.05,.6,.05,.35];let worst=0;
+ for(const sr of [44100,48000])for(const h of [voice,weakF0,odd,[1]])for(let m=36;m<=93;m+=.37){const f=S.toHz(m,442),r=S.detect(tone(f,sr,4096,h,.01),sr);
+  const e=Math.abs((S.toMidi(r.f,442)-m)*100);assert.ok(r.conf>.8&&e<5,`sr${sr} m${m} err${e} conf${r.conf}`);worst=Math.max(worst,e)}
+ console.log('  最大誤差',worst.toFixed(2),'セント')});
+test('雑音と無音は音とみなさない',()=>{for(let k=0;k<40;k++)assert.ok(S.detect(Float32Array.from({length:4096},()=>Math.random()-.5),48000).conf<.7);assert.equal(S.detect(new Float32Array(4096),48000).f,0)});
+test('オクターブ違い',()=>{assert.equal(Math.round(S.centsFrom(70,58.1)),10);assert.equal(Math.round(S.centsFrom(70,58.1,false)),-1190)});
+const feed=(j,ms,c,t0=0)=>{let r;for(let t=t0;t<=t0+ms;t+=16){r=j.push(t,typeof c==='function'?c(t):c);if(r.done||r.wrong)return r}return r};
+test('保持の判定',()=>{
+ let r=feed(new S.HoldJudge(),900,8);assert.ok(r.done);assert.equal(S.gradeOf(r.cents).id,'hana');
+ r=feed(new S.HoldJudge(),900,t=>20+30*Math.sin(t/28));assert.ok(r.done);assert.equal(S.gradeOf(r.cents).id,'double');
+ const j=new S.HoldJudge();r=feed(j,2000,-195);assert.equal(r.wrong,-2);assert.equal(j.slips,1);assert.ok(feed(j,900,0,2100).done);
+ assert.ok(!feed(new S.HoldJudge(),3000,t=>t%700<300?0:null).done);
+});
+test('通し演奏の採点',()=>{const rows=[{type:'note',concert:60,t0:0,t1:.5},{type:'note',concert:62,t0:.5,t1:1},{type:'note',concert:64,t0:1,t1:1.5}],frames=[];for(let t=0;t<1;t+=.02)frames.push({t,midi:t<.5?48.05:62.4});for(let t=1;t<1.5;t+=.02)frames.push({t,midi:null});
+ assert.deepEqual(S.scorePerformance(rows,frames).map(r=>r.grade.id),['hana','maru','miss'])});

@@ -1,0 +1,11 @@
+// 使い方: node tests/omr/eval.cjs <画像フォルダ> [名前の一部]
+const fs=require('fs'),path=require('path');require('../../js/omr.js');const {prepare,read}=SJ.omr,[dir,only]=process.argv.slice(2);
+const same=(a,b)=>a.type===b.type&&(a.type==='bar'||(a.type==='rest'?a.dur===b.dur:a.d===b.d));
+function align(t,r){const n=t.length,m=r.length,D=Array.from({length:n+1},(_,i)=>Array.from({length:m+1},(_,j)=>i&&j?0:i+j));for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+(same(t[i-1],r[j-1])?0:t[i-1].type===r[j-1].type?1:2));const P=[];let i=n,j=m;while(i||j){if(i&&j&&D[i][j]===D[i-1][j-1]+(same(t[i-1],r[j-1])?0:t[i-1].type===r[j-1].type?1:2))P.push([t[--i],r[--j]]);else if(i&&D[i][j]===D[i-1][j]+1)P.push([t[--i],null]);else P.push([null,r[--j]])}return P.reverse()}
+const T={};const f=n=>!n?'∅':n.type==='note'?n.d+({'-1':'b',0:'n',1:'#'}[n.acc]??'')+':'+n.dur+(n.dot?'.':''):n.type==='rest'?'r'+n.dur:'|';
+for(const q of fs.readdirSync(dir).filter(x=>x.endsWith('.json')&&(!only||x.includes(only)))){const M=JSON.parse(fs.readFileSync(path.join(dir,q)));const t0=Date.now(),P=prepare(new Uint8Array(fs.readFileSync(path.join(dir,q.replace('.json','.gray')))),M.w,M.h);const R=P.error?{staves:[]}:read(P,M),ms=Date.now()-t0,got=R.staves.flatMap(s=>s.items),al=align(M.truth,got);
+ const k=T[M.kind]??={notes:0,pitch:0,acc:0,dur:0,extra:0,rests:0,restok:0,bars:0,barok:0,ms:0,n:0},bad=[];k.ms+=ms;k.n++;
+ for(const [a,b] of al){if(!a){if(b.type!=='bar')k.extra++;bad.push('+'+f(b));continue}if(a.type==='bar'){k.bars++;if(b?.type==='bar')k.barok++;else bad.push('-|');continue}if(a.type==='rest'){k.rests++;if(b&&same(a,b))k.restok++;else bad.push(f(a)+'>'+f(b));continue}
+  k.notes++;const p=b&&same(a,b);if(p)k.pitch++;if(p&&a.acc===b.acc)k.acc++;if(p&&a.dur===b.dur&&a.dot===b.dot)k.dur++;if(!p||a.acc!==b.acc||a.dur!==b.dur||a.dot!==b.dot)bad.push(f(a)+'>'+f(b))}
+ if(only||bad.length)console.log(q.replace('.json',''),'段'+R.staves.length,ms+'ms',bad.slice(0,14).join(' '),bad.length>14?'…'+bad.length:'')}
+const pc=(a,b)=>(100*a/b).toFixed(1)+'%';for(const [k,v] of Object.entries(T))console.log(k,'音の高さ',pc(v.pitch,v.notes),'臨時記号',pc(v.acc,v.notes),'長さ',pc(v.dur,v.notes),'余分',v.extra,'休符',v.restok+'/'+v.rests,'小節線',v.barok+'/'+v.bars,'音符',v.notes,Math.round(v.ms/v.n)+'ms');
