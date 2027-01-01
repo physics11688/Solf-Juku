@@ -39,8 +39,8 @@ globalThis.SJ = globalThis.SJ || {};
     silence() { for (const o of live) { try { o.stop(); } catch {} } live.clear(); },
     // 耳に届いている時刻
     heard() { try { const s = ctx.getOutputTimestamp?.(); if (s && s.performanceTime > 0 && Math.abs(performance.now() - s.performanceTime) < 500) return s.contextTime + (performance.now() - s.performanceTime) / 1000; } catch {} return ctx.currentTime - (ctx.baseLatency || 0) - (ctx.outputLatency || 0); },
-    // dips = [[始まり, 終わり, 割合]]：その間だけ音量を下げる
-    track(buffer, t, dur, vol, dips = []) { const o = ctx.createBufferSource(), g = ctx.createGain(); o.buffer = buffer; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur - 1.5); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(master); for (const [a, b, q] of dips) { g.gain.setTargetAtTime(vol * q, a - .06, .03); g.gain.setTargetAtTime(vol, b - .05, .05); } o.start(t); o.stop(t + dur + .05); live.add(o); o.onended = () => { live.delete(o); g.disconnect(); }; },
+    // 返り値の関数で、鳴らしながら音量の割合を変えられる
+    track(buffer, t, dur, vol) { const o = ctx.createBufferSource(), g = ctx.createGain(), duck = ctx.createGain(); o.buffer = buffer; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur - 1.5); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(duck); duck.connect(master); o.start(t); o.stop(t + dur + .05); live.add(o); o.onended = () => { live.delete(o); duck.disconnect(); }; return v => duck.gain.setTargetAtTime(v, ctx.currentTime, .035); },
     // echo=true：スピーカーの伴奏がマイクに入るのを、ブラウザーの機能で抑える。
     async mic(echo = false) {
       if (stream && A.echo !== echo) A.micOff(); A.echo = echo;

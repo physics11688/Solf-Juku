@@ -31,28 +31,29 @@ globalThis.SJ = globalThis.SJ || {};
   }
 
   // ---------- 声で操作するゲームの共通部分
-  async function begin(k, lives) {
-    const r = U.begin(); await A.mic(!U.st.ears); if (r.dead) throw U.STOP; const gm = GAMES[k], i = U.inst(), f = U.fifths(), t0 = SJ.tonicMidiNear(f, i.base), note = d => { const n = SJ.degreeNote(t0, f, d); return { ...n, deg: d, label: SJ.solfa(n) }; };
-    const up = U.voiceShift([-1, 0, 2, 4, 7].map(d => note(d).midi - i.shift)); Object.assign(r, { k, log: [], points: 0, combo: 0, maxCombo: 0, score: 0, lives, hush: 0, toC: n => n.midi - i.shift + up, note });
-    U.frame(`<div class="hud"><button class="quit" data-tab="game">やめる</button><div class="count"><b id="sc">0</b><small>${gm.unit}</small></div><div id="lv" class="lives" aria-label="残り"></div></div><div class="arena"><canvas id="game" role="img" aria-label="${gm.name}"></canvas></div><p class="sub center part">${i.name}の${i.shift % 12 ? '移調譜' : '譜面'}・${U.keyName(f)}</p><div class="under"><p id="say" class="say" aria-live="polite"></p><div class="row" id="more"></div></div>`, 'play fight');
+  async function begin(k, lives, o = {}) {
+    const r = U.begin(); await A.mic(!U.st.ears); if (r.dead) throw U.STOP; const gm = o.gm || GAMES[k], i = U.inst(), f = U.fifths(), t0 = SJ.tonicMidiNear(f, i.base), note = d => { const n = SJ.degreeNote(t0, f, d); return { ...n, deg: d, label: SJ.solfa(n) }; };
+    const up = U.voiceShift((o.midis || [-1, 0, 2, 4, 7].map(d => note(d).midi)).map(m => m - i.shift)); Object.assign(r, { k, log: [], points: 0, combo: 0, maxCombo: 0, score: 0, lives, hush: 0, toC: n => n.midi - i.shift + up, note });
+    U.frame(`${o.hud || `<div class="hud"><button class="quit" data-tab="game">やめる</button><div class="count"><b id="sc">0</b><small>${gm.unit}</small></div><div id="lv" class="lives" aria-label="残り"></div></div>`}<div class="arena"><canvas id="game" role="img" aria-label="${gm.name}"></canvas><div id="stamp"></div></div><p class="sub center part">${i.name}の${i.shift % 12 ? '移調譜' : '譜面'}・${U.keyName(f)}</p><div class="under"><p id="say" class="say" aria-live="polite"></p><div class="row" id="more"></div></div>`, 'play fight');
     const cv = U.$('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.height = H + 'px'; g.scale(K, K);
     const s = SJ.clamp(H / 21, 15, 22), base = H * .5 + 2 * s, low = i.clef === 'bass' ? 18 : 30, yOf = d => base - (d - low) * s / 2, hx = s * (5.4 + Math.abs(f)), glyph = {}; for (const q in SJ.GLYPHS) glyph[q] = new Path2D(SJ.GLYPHS[q]);
     // 声の高さ（楽譜の音）→ 五線の上の位置。音階の音どうしの間は、まっすぐつなぐ
     const rungs = Array.from({ length: 29 }, (_, q) => note(q - 11)), posOf = m => { let q = 1; while (q < rungs.length - 1 && rungs[q].midi < m) q++; const a = rungs[q - 1], b = rungs[q]; return a.d + (m - a.midi) / (b.midi - a.midi) * (b.d - a.d); };
-    const [C1, C2] = SJ.INKS[gm.mon], fx = [], trail = [], cols = Math.ceil(W / 20), S = { y: H * .45, tilt: 0, heat: .1, joy: 0, oops: 0, cents: null, voice: false };
+    const keys = SJ.keyAlters(f), [C1, C2] = SJ.INKS[gm.mon], fx = [], trail = [], cols = Math.ceil(W / 20), S = { y: H * .45, tilt: 0, heat: .1, joy: 0, oops: 0, cents: null, voice: false };
     const put = (q, x, y, c, z = s) => { g.save(); g.translate(x, y); g.scale(z / 360, -z / 360); g.fillStyle = c; g.fill(glyph[q]); g.restore(); };
     const word = (text, x, y, z, c = '#e6ff2e', alpha = 1) => { g.globalAlpha = alpha; g.font = `${z}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = z / 4; g.strokeStyle = '#1a1130'; g.strokeText(text, x, y); g.fillStyle = c; g.fillText(text, x, y); g.globalAlpha = 1; };
     const boom = (x, y, c, n = 16) => { for (let q = 0; q < n; q++) { const a = Math.random() * T, v = 70 + Math.random() * 220; fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, life: .6, r: 3 + Math.random() * 4 }); } };
     const pop = (text, c, x = hx + s * 2, y = S.y - s * 3.2) => fx.push({ text, c, x, y, life: .8, z: s * 1.3 });
     const SH = [38, 35, 39, 36, 33, 37, 34], FL = [34, 37, 33, 36, 32, 35, 31];
     const G = { r, g, W, H, s, hx, S, base, low, yOf, posOf, put, word, boom, pop, C1, C2, note, trail,
-      lives(n = r.lives) { U.$('#lv').innerHTML = Array.from({ length: lives || 0 }, (_, q) => `<i class="${q < n ? 'on' : ''}"></i>`).join(''); }, say: t => U.$('#say').textContent = t, score(v) { r.score = v; U.$('#sc').textContent = show(v); },
+      lives(n = r.lives) { if (U.$('#lv')) U.$('#lv').innerHTML = Array.from({ length: lives || 0 }, (_, q) => `<i class="${q < n ? 'on' : ''}"></i>`).join(''); }, say: t => U.$('#say').textContent = t, score(v) { r.score = v; U.$('#sc').textContent = show(v); },
       cue(n, dur = .55, at = 0) { const t = A.ctx.currentTime + .03 + at; A.tone(r.toC(n), t, dur, .55); r.hush = Math.max(r.hush, performance.now() + (at + dur + .22) * 1000); r.mute = 1; },
       hit(c, x = hx, y = S.y) { const gr = SJ.gradeOf(c); S.joy = .5; S.heat = Math.min(1, S.heat + .07); r.combo++; r.maxCombo = Math.max(r.maxCombo, r.combo); if (gr.id === 'hana') U.st.hana++; r.log.push({ grade: gr, cents: c }); boom(x, y, C1, gr.id === 'hana' ? 26 : 14); pop(gr.id === 'hana' ? 'PERFECT' : gr.id === 'double' ? 'GREAT' : 'GOOD', gr.id === 'hana' ? '#e6ff2e' : gr.id === 'double' ? '#37ecf0' : '#fff'); A.sfx(gr.id); r.hush = Math.max(r.hush, performance.now() + 430); },
       miss() { S.oops = .6; S.heat = Math.max(.05, S.heat - .2); r.combo = 0; r.log.push({ grade: SJ.MISS, cents: null }); pop('MISS', '#a79bbd'); A.sfx('miss'); r.hush = Math.max(r.hush, performance.now() + 380); },
-      noteAt(n, x, { label = true, color = '#6a4bff', ring = 0 } = {}) { const y = yOf(n.d); g.strokeStyle = SJ.INK; g.lineWidth = 1.5; for (let q = low - 2; q >= n.d; q -= 2) { g.beginPath(); g.moveTo(x - s, yOf(q)); g.lineTo(x + s, yOf(q)); g.stroke(); } for (let q = low + 10; q <= n.d; q += 2) { g.beginPath(); g.moveTo(x - s, yOf(q)); g.lineTo(x + s, yOf(q)); g.stroke(); }
+      noteAt(n, x, { label = true, color = '#6a4bff', ring = 0, under = 2.4 } = {}) { const y = yOf(n.d); g.strokeStyle = SJ.INK; g.lineWidth = 1.5; for (let q = low - 2; q >= n.d; q -= 2) { g.beginPath(); g.moveTo(x - s, yOf(q)); g.lineTo(x + s, yOf(q)); g.stroke(); } for (let q = low + 10; q <= n.d; q += 2) { g.beginPath(); g.moveTo(x - s, yOf(q)); g.lineTo(x + s, yOf(q)); g.stroke(); }
         if (ring) { g.beginPath(); g.ellipse(x, y, s * 1.05, s * 1.5 * ring, 0, 0, T); g.lineWidth = 9; g.strokeStyle = SJ.INK; g.stroke(); g.lineWidth = 5; g.strokeStyle = C1; g.stroke(); }
-        g.beginPath(); g.ellipse(x, y, s * .66, s * .47, -.3, 0, T); g.fillStyle = color; g.fill(); g.lineWidth = 2.2; g.strokeStyle = SJ.INK; g.stroke(); if (label) { g.font = `${s * 1.05}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.fillStyle = SJ.INK; const ly = Math.max(base + s * 2, y + s * 2.4); g.strokeText(n.label, x, ly); g.fillText(n.label, x, ly); } },
+        if (n.alter !== keys[SJ.mod(n.d, 7)]) put({ '-1': 'accidentalFlat', 0: 'accidentalNatural', 1: 'accidentalSharp' }[n.alter], x - s * 1.75, y, SJ.INK);
+        g.beginPath(); g.ellipse(x, y, s * .66, s * .47, -.3, 0, T); g.fillStyle = color; g.fill(); g.lineWidth = 2.2; g.strokeStyle = SJ.INK; g.stroke(); if (label) { g.font = `${s * 1.05}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.fillStyle = SJ.INK; const ly = Math.max(base + s * 2, y + s * under); g.strokeText(n.label, x, ly); g.fillText(n.label, x, ly); } },
       staff() { g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.roundRect(4, base - 7.4 * s, W - 8, 11 * s, 14); g.fill(); g.strokeStyle = SJ.INK; g.lineWidth = 1.5; for (let q = 0; q < 5; q++) { g.beginPath(); g.moveTo(10, base - q * s); g.lineTo(W - 10, base - q * s); g.stroke(); } put(i.clef === 'bass' ? 'fClef' : 'gClef', 12, yOf(i.clef === 'bass' ? 24 : 32), SJ.INK); (f > 0 ? SH : FL).slice(0, Math.abs(f)).forEach((d, q) => put(f > 0 ? 'accidentalSharp' : 'accidentalFlat', 12 + s * (3.1 + q), yOf(d - (i.clef === 'bass' ? 14 : 0)), SJ.INK)); },
       hero(x = hx, size = s * .95) { trail.forEach((p, q) => { if (!p.on || !q) return; g.globalAlpha = (1 - q / 26) * .7; g.fillStyle = r.combo >= 8 ? `hsl(${(q * 24 + performance.now() * .4) % 360} 95% 65%)` : C1; g.beginPath(); g.arc(x - s - q * 4, p.y, s * .5 * (1 - q / 30), 0, T); g.fill(); }); g.globalAlpha = S.oops > 0 && Math.floor(S.oops * 16) % 2 ? .4 : 1; SJ.hero(g, x, S.y, size, { t: performance.now() / 1000, tilt: S.tilt, sing: S.voice, happy: S.joy > .1 && !S.voice, fever: r.combo >= 8 }); g.globalAlpha = 1; },
     };
@@ -60,7 +61,7 @@ globalThis.SJ = globalThis.SJ || {};
     // 1コマごとに tick(dt, 声) を呼ぶ。声は { midi, cents, on }。tick が true を返したら終わり
     G.play = (ref, tick, draw) => new Promise((ok, no) => { let last = performance.now(); const loop = () => { if (r.dead) return no(U.STOP); const now = performance.now(), dt = Math.min(.05, (now - last) / 1000), t = now / 1000; last = now;
       const L = A.listen(), n = ref(), quiet = now < r.hush; r.mute = quiet ? 1 : 0; r.target = n && !quiet ? r.toC(n) : null; const on = !quiet && L.midi !== null, cents = on && n ? SJ.centsFrom(r.toC(n), L.midi) : null; S.voice = on; S.cents = cents;
-      const goal = on && n ? yOf(posOf(n.midi + cents / 100)) : n ? S.y + (yOf(n.d) + Math.sin(t * 3) * 5 - S.y) * (quiet ? .1 : 0) + 16 * dt * 10 * (quiet ? 0 : .2) : S.y, py = S.y; S.y += (SJ.clamp(goal, s * 2, H - s * 2) - S.y) * Math.min(1, dt * (on ? 18 : 6)); S.tilt += ((S.y - py) * .05 - S.tilt) * .2; trail.unshift({ y: S.y, on }); if (trail.length > 26) trail.pop(); for (const q of ['oops', 'joy']) S[q] = Math.max(0, S[q] - dt);
+      const goal = on && n ? yOf(posOf(n.midi + cents / 100)) + yOf(n.d) - yOf(posOf(n.midi)) : n ? S.y + (yOf(n.d) + Math.sin(t * 3) * 5 - S.y) * (quiet ? .1 : 0) + 16 * dt * 10 * (quiet ? 0 : .2) : S.y, py = S.y; S.y += (SJ.clamp(goal, s * 2, H - s * 2) - S.y) * Math.min(1, dt * (on ? 18 : 6)); S.tilt += ((S.y - py) * .05 - S.tilt) * .2; trail.unshift({ y: S.y, on }); if (trail.length > 26) trail.pop(); for (const q of ['oops', 'joy']) S[q] = Math.max(0, S[q] - dt);
       let end; try { end = tick(dt, { on, cents, quiet, t }); } catch (e) { return no(e); }
       g.save(); if (S.oops > .35) g.translate((Math.random() - .5) * 9, 0); g.fillStyle = SJ.WALL; g.fillRect(-10, 0, W + 20, H);
       for (let q = 0; q < cols; q++) { const top = (.16 + .7 * S.heat) * (.5 + .3 * Math.abs(Math.sin(q * .9 + t * 2.6)) + .2 * Math.abs(Math.cos(q * 1.7 - t * 1.6))) * H / 12; for (let z = 0; z < top; z++) { g.globalAlpha = .75; g.fillStyle = z > top * .6 ? C2 : C1; g.fillRect(q * 20 + 2, H - (z + 1) * 12, 16, 9); } } g.globalAlpha = 1;
@@ -145,6 +146,32 @@ globalThis.SJ = globalThis.SJ || {};
       const ok = pick.dataset.v === q.right; pick.classList.add(ok ? 'ok' : 'ng'); document.querySelector(`#ops [data-v="${q.right}"]`).classList.add('ok'); r.log.push({ grade: ok ? SJ.GRADES[0] : SJ.MISS, cents: null }); r.combo = ok ? r.combo + 1 : 0; r.maxCombo = Math.max(r.maxCombo, r.combo); left = Math.min(60, left + (ok ? (r.score < 30 ? 1 : .4) : -4)); if (ok) { r.score++; U.$('#sc').textContent = r.score; } else U.$('#say').textContent = q.tell; A.sfx(ok ? 'maru' : 'miss'); U.$('#combo').textContent = r.combo > 1 ? r.combo + '連続' : ''; const h = U.$('#dh'); h.classList.remove('hop', 'oops'); void h.offsetWidth; h.classList.add(ok ? 'hop' : 'oops'); await U.sleep(ok ? 260 : 1100, r); count(); }
     finish(r, 1, 1);
   });
+  // ---------- 練習：歌唱。輪が光りきるまで、楽譜の音を伸ばす（10問）
+  const sing = U.guard(async lesson => {
+    const i = U.inst(), f = U.fifths(), t0 = SJ.tonicMidiNear(f, i.base), qs = SJ.makeQuestions(lesson, t0, f, 10, Math.random, U.weakness).map(q => ({ ...q, label: SJ.solfa(q) })), mode = U.st.mode, mon = lesson.id - 1;
+    const G = await begin('sing', 0, { gm: { name: lesson.title, mon }, midis: qs.map(q => q.midi), hud: '<div class="hud"><button class="quit" data-go="home">やめる</button><div class="dots" id="dots"></div><b id="pt" class="pt">0</b></div><div class="heat wide"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div>' }), { r, g, W, H, s, hx } = G, tonic = G.note(0), nx = W * .6;
+    r.heat = 0; U.$('#more').innerHTML = '<button id="again">もう一度聴く</button><button id="skip">飛ばす</button>'; let beatAt = 0;
+    for (const [k, q] of qs.entries()) {
+      U.$('#stamp').innerHTML = ''; U.$('#dots').innerHTML = qs.map((_, x) => `<i class="${r.log[x]?.grade.id || (x === k ? 'now' : '')}"></i>`).join('');
+      const J = new SJ.HoldJudge(); let fill = 0, used = 0, lastSay = 0, skip = false, helped = false, res = null, inT = 0, told = false;
+      const listen = answer => { const n = answer || mode === 'echo' ? q : mode === 'tonic' || !k ? tonic : null; if (n) { G.cue(n, .9); G.say(n === q ? 'よく聴いて' : `これが主音の${tonic.label}`); } told = false; return n; }; listen(false);
+      U.$('#skip').onclick = () => skip = true; U.$('#again').onclick = () => { if (performance.now() < r.hush) return; if (mode !== 'echo') helped = true; listen(true); };
+      const scene = (t, v, done) => { G.staff(); const y = G.yOf(q.d), x = nx + Math.max(0, 1 - inT * 5) * 60;
+        if (!done) { g.fillStyle = G.C1; g.globalAlpha = .16; g.fillRect(hx, y - s * .45, x - hx, s * .9); g.globalAlpha = 1; }
+        G.noteAt(q, x, { under: 2.95, color: done || fill > 0 ? G.C2 : '#6a4bff' }); g.lineWidth = 9; g.strokeStyle = SJ.INK; g.beginPath(); g.arc(x, y, s * 1.5, 0, T); g.stroke(); g.lineWidth = 5; g.strokeStyle = '#e9e3f5'; g.stroke(); g.strokeStyle = G.C1; g.beginPath(); g.arc(x, y, s * 1.5, -T / 4, -T / 4 + T * (done ? 1 : fill)); g.stroke();
+        SJ.monster(g, mon, W - s * 2.6, H - s * 3.9, s * 3.7, { t, sing: v.quiet || (done && res.grade.points > 0) }); G.hero(hx, s * 1.05); G.word(`${k + 1} / 10`, s * 2.6, s * 1.9, s * 1.05, '#fff'); if (r.combo > 1) G.word(`${r.combo}連続`, W - s * 3.4, s * 2, s * 1.25); };
+      const rhythm = t => { if (r.combo >= 3 && t > beatAt) { beatAt = t + .36; A.drum(A.ctx.currentTime + .01, 'hat'); } };
+      await G.play(() => q, (dt, v) => { inT += dt; G.S.heat = .08 + r.heat * .9; if (v.quiet) { J.reset(); fill = 0; return false; } if (!told) { told = true; G.say(`${q.label} を歌って`); lastSay = used; } used += dt; rhythm(v.t);
+        if (skip || used > 12) { res = { grade: SJ.MISS, cents: null }; return true; } const j = J.push(performance.now(), v.cents); fill = j.progress ?? 1;
+        if (j.done) { let gr = SJ.gradeOf(j.cents); if ((J.slips || helped) && gr.points > 500) gr = SJ.GRADES[2]; res = { grade: gr, cents: j.cents }; return true; }
+        if (j.wrong) { const n = Math.abs(j.wrong); G.say(`${n >= 2 ? (n % 2 ? `全音${n >> 1}つと半音` : `全音${n / 2}つ`) : '半音'}分${j.wrong > 0 ? '高い' : '低い'}`); lastSay = used; } else if (v.cents !== null && used - lastSay > .9) { G.say(Math.abs(v.cents) <= 50 ? 'そのまま伸ばして' : v.cents < 0 ? 'もっと高く ↑' : 'もっと低く ↓'); lastSay = used - .5; }
+        return false; }, (t, v) => scene(t, v, false));
+      r.heat = Math.min(1, r.heat + res.grade.points / 8500); await U.settle(r, { ...res, label: q.label, midi: q.midi }); U.$('#pt').textContent = r.points.toLocaleString(); U.$('#heat').style.transform = `scaleX(${r.heat})`;
+      const ok = res.grade.points > 0; if (ok) { G.S.joy = .8; G.boom(nx, G.yOf(q.d), G.C1, 26); G.boom(nx, G.yOf(q.d), G.C2, 14); if (r.combo === 3 || r.combo === 8) G.pop(r.combo === 3 ? '調子が出てきた' : 'フィーバー', '#fff', W / 2, H * .22); G.say(U.tell(res.cents)); } else { G.S.oops = .5; G.say('正解はこの音'); A.tone(r.toC(q), A.ctx.currentTime + .25, .9); }
+      let rest = ok ? .95 : 1.5; await G.play(() => q, dt => { r.hush = performance.now() + 60; G.S.heat += (.08 + r.heat * .9 - G.S.heat) * dt * 4; return (rest -= dt) <= 0; }, (t, v) => scene(t, { quiet: !ok }, true));
+    }
+    A.micOff(); U.result(r, { mon, win: r.heat >= .5, total: 10, key: 'sing-' + mode + '-' + lesson.id, title: `${lesson.id}. ${lesson.title}（${U.MODES[mode][0]}）`, retry: () => sing(lesson), lesson, play: sing });
+  });
   const START = { run, rush, relay, long, fast };
 
   // ---------- 結果
@@ -158,5 +185,5 @@ globalThis.SJ = globalThis.SJ || {};
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.game) card(d.game); else if (d.start) START[d.start](); else if (d.closet) closet(d.closet === '1' ? 'hair' : d.closet); else if (d.guide) { U.st.guide = d.guide === '1'; U.save(); document.querySelectorAll('[data-guide]').forEach(x => x.setAttribute('aria-checked', x === b)); }
     else if (d.wear) { const [p, id] = d.wear.split(':'); if (P.wear(U.st, p, id)) { SJ.look = P.look(U.st); U.save(); closet(p); } else U.toast('コインが足りません。ゲームや今日の課題で集めましょう。'); } });
-  SJ.arcade = { GAMES, step };
+  SJ.arcade = { GAMES, step, sing };
 })();

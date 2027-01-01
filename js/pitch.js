@@ -94,5 +94,15 @@ globalThis.SJ = globalThis.SJ || {};
       return { ...r, cents: c, sung: r.concert + c / 100, grade, silent: false };
     });
   }
-  Object.assign(SJ, { detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, scorePerformance, clamp });
+  // スピーカーで歌うときの伴奏の大きさ。回り込みの大きさと声の大きさを比べ、声を聴き分けられる範囲でできるだけ残す。
+  // floor より小さい音は、回り込みとみなして声に数えない。
+  class Duck {
+    constructor() { this.dip = .3; this.leak = []; this.sung = []; this.past = [[-9, 1]]; this.level = 0; }
+    partner(t, rms) { this.leak.push(rms); if (this.leak.length > 400) this.leak.shift(); this.level = median(this.leak); }
+    set(t, v) { if (v !== this.past.at(-1)[1]) this.past.push([t, v]); while (this.past.length > 1 && this.past[1][0] < t - .25) this.past.shift(); } // 実際に指示した音量
+    get floor() { return this.level * Math.max(...this.past.map(x => x[1])) * 2.5; }
+    own(t, rms) { const on = this.past.at(-1), g = on[1]; if (this.leak.length > 20 && this.level < .003) return this.dip = .6; if (!this.level || on[0] > t - .25) return this.dip; this.sung.push(Math.sqrt(Math.max(0, rms * rms - (this.level * g) ** 2))); if (this.sung.length > 12) this.sung.shift();
+      const v = median(this.sung); if (this.sung.length > 5 && v > this.level * g * .8) { const want = clamp(v / this.level / 4, .1, .6); if (Math.abs(want - this.dip) > .04) this.dip = want; } return this.dip; }
+  }
+  Object.assign(SJ, { Duck, detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, scorePerformance, clamp });
 })();

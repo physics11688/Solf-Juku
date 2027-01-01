@@ -2,7 +2,7 @@
 // 伴奏は Beat Paradise の音源。声だけを聴き取るためイヤホンを勧め、使わないときは音を返さない処理を頼む。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
-  const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, LEAD = 4, DIP = .12, HEAT = .85;
+  const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, LEAD = 4, HEAT = .85;
   let cache = null;
   const backing = async v => { if (cache?.id === v.id) return cache.buf; const q = await fetch(v.file); if (!q.ok) throw Error('伴奏を読み込めませんでした。通信を確かめてください。'); const buf = await A.ctx.decodeAudioData(await q.arrayBuffer()); cache = { id: v.id, buf }; return buf; };
   const stage = v => {
@@ -29,8 +29,9 @@ globalThis.SJ = globalThis.SJ || {};
     const end = Math.max(...o.notes.map(n => n.b1)) + 1, zero = A.ctx.currentTime + .25 + 4 * u;
     // ---- 音の予約
     for (let b = -4; b < (o.audio ? 0 : end); b++) { const t = zero + b * u; if (b < 0) { A.click(t, b === -4); continue; } A.drum(t, b % 2 ? 'snare' : 'kick'); A.drum(t + u / 2, 'hat'); }
-    if (song) { const own = ears ? [] : [...new Set(o.notes.map(n => n.phrase))].map(p => { const q = o.notes.filter(n => n.phrase === p); return [zero + q[0].b0 * u, zero + q.at(-1).b1 * u, DIP]; });
-      A.track(song, zero, (end + 1.5) * u, ears ? .75 : .6, own); for (const [a, b] of own) for (let t = a; t < b - .05; t += u) A.drum(t, 'hat'); }
+    const duck = new SJ.Duck(); let own = [], volume = null;
+    if (song) { own = ears ? [] : [...new Set(o.notes.map(n => n.phrase))].map(p => { const q = o.notes.filter(n => n.phrase === p); return [q[0].b0 * u, q.at(-1).b1 * u]; });
+      volume = A.track(song, zero, (end + 1.5) * u, ears ? .75 : .6); for (const [a, b] of own) for (let t = a; t < b - .05; t += u) A.drum(zero + t, 'hat'); }
     for (const c of o.cues) A.tone(c.midi, zero + c.b0 * u, (c.b1 - c.b0) * u * .86, song ? .62 : .5);
     // ---- 画面の座標
     const s = SJ.clamp(H / 24, 13, 19), base = H * .5 + 2 * s, low = o.clef === 'bass' ? 18 : 30, yOf = d => base - (d - low) * s / 2, headW = s * (4.2 + Math.abs(o.fifths)), hx = headW + s * 2.6, mx = W - s * 3.6, ppb = (mx - hx) / LEAD;
@@ -59,11 +60,12 @@ globalThis.SJ = globalThis.SJ || {};
       $('#cb').textContent = r.combo; $('#sc').textContent = r.points.toLocaleString(); U.save();
     }
     const bendY = c => Math.sign(c) * (Math.abs(c) <= 50 ? Math.abs(c) / 50 * s * .8 : s * .8 + (Math.min(700, Math.abs(c)) - 50) / 100 * s * .5);
-    let last = performance.now(); const leak = [];
+    let last = performance.now(), vol = 1;
     await new Promise((ok, no) => { const loop = () => { if (r.dead) return no(U.STOP); const nowMs = performance.now(), dt = Math.min(.05, (nowMs - last) / 1000), t = nowMs / 1000; last = nowMs; const now = A.heard() - zero, beat = now / u;
       const L = A.listen();
-      // スピーカーのとき：仲間の番に回り込んだ音の大きさを測り、自分の番に残る分の2.5倍より小さい音は声とみなさない
-      if (song && !ears && beat > 1 && !o.notes.some(n => beat > n.b0 - .5 && beat < n.b1 + .5)) { leak.push(L.rms); if (leak.length > 400) leak.shift(); A.floor = SJ.median(leak) * DIP * 2.5; } frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); if (frames.length > 900) frames.splice(0, 300);
+      // スピーカーのとき：仲間の番に回り込みの大きさを測り、自分の番は声の大きさに合わせて伴奏を残す
+      if (song && !ears && beat > 1 && !o.notes.some(n => beat > n.b0 - .5 && beat < n.b1 + .5)) duck.partner(now, L.rms);
+      if (song && !ears) { const c = A.ctx.currentTime - zero + .07, mine = own.some(([a, b]) => c > a && c < b), want = mine ? duck.own(now, L.rms) : 1; if (want !== vol) { volume(vol = want); } duck.set(now, vol); A.floor = duck.floor; r.dip = mine ? vol : r.dip; } frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); if (frames.length > 900) frames.splice(0, 300);
       for (const n of o.notes) if (!n.done && now > n.b1 * u + .05) judge(n);
       const cur = o.notes.find(n => beat >= n.b0 && beat < n.b1), ref = cur || o.notes.find(n => !n.done) || o.notes.at(-1), call = o.cues.some(c => beat >= c.b0 && beat < c.b1); r.target = cur ? cur.concert : null;
       // 声の高さ → 主人公の高さ。仲間の番に鳴っている音には反応させない。
