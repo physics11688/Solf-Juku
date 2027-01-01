@@ -67,7 +67,8 @@ globalThis.SJ = globalThis.SJ || {};
       <div id="tools"></div><p id="say" class="say" aria-live="polite"></p>
       <button class="go" id="pFight">この曲でライブ</button><div class="row main"><button id="pPlay">手本を聴く</button><button id="pSing">歌って採点</button></div>
       <div class="card flat"><label>速さ <output id="bpm">${score.tempo}</output><input type="range" id="tempo" min="40" max="160" step="2" value="${score.tempo}"></label>
-      <label class="check"><input type="checkbox" id="names" checked>階名を書く</label><label class="check"><input type="checkbox" id="guide">歌うときも手本を鳴らす（イヤホン用）</label>
+      <label class="check"><input type="checkbox" id="names" checked>階名を書く</label><label class="check"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音の伴奏をつける</label>
+      <label class="check" id="guideRow" ${U.st.ears ? '' : 'hidden'}><input type="checkbox" id="guide">歌うときも手本を鳴らす</label>${U.earsPick()}
       ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div><div class="row"><button data-go="home">戻る</button></div>`, 'scorepage');
     const width = () => Math.min(720, $('#app').clientWidth - 8);
     const draw = () => { drawn = SJ.drawScore(score, width(), { marks, selected: editing ? sel : -1, names }); $('#sheet').innerHTML = drawn.svg; if (editing) $('#sheet').querySelectorAll('.hit').forEach(h => h.onclick = () => { sel = +h.dataset.i; tools(); draw(); const n = score.items[sel]; if (n.type === 'note') blip(sel); }); };
@@ -89,13 +90,18 @@ globalThis.SJ = globalThis.SJ || {};
     const stop = () => { U.end(); A.micOff(); r = null; busy(false); $('#say').textContent = ''; const c = $('#cursor'); c?.setAttribute('x1', -9); c?.setAttribute('x2', -9); };
     const perform = U.guard(async voice => {
       const list = rows(); if (!list.some(x => x.type === 'note')) throw Error('音符がありません。「音を直す」から足してください。');
-      if (editing) { editing = false; sel = -1; tools(); } const me = r = U.begin(); marks = {}; draw(); busy(true);
-      try { await (voice ? A.mic() : A.ready()); } catch (e) { if (r === me) stop(); throw e; } if (me.dead) throw U.STOP;
+      if (editing) { editing = false; sel = -1; tools(); } const ears = !!U.st.ears, me = r = U.begin(); marks = {}; draw(); busy(true);
+      try { await (voice ? A.mic(!ears) : A.ready()); } catch (e) { if (r === me) stop(); throw e; } if (me.dead) throw U.STOP;
       const u = 60 / score.tempo, first = list.find(x => x.type === 'note'), lead = voice ? 1.1 : 0, zero = A.ctx.currentTime + .15 + lead + (voice ? 4 * u : .1), end = list.at(-1).t1, frames = []; me.target = null;
-      if (voice) { A.tone(first.concert, zero - 4 * u - lead, .8); for (let b = 0; b < 4; b++) A.click(zero - (4 - b) * u, b === 0); $('#say').textContent = '最初の音です。4つ数えたら歌います'; if (guide) for (const x of list) if (x.type === 'note') A.tone(x.concert, zero + x.t0, (x.t1 - x.t0) * .94, .35); }
+      // 和音。歌う前の4拍は最初の和音を鳴らし、その間にマイクへの回り込みを測る
+      const cs = U.st.chord ? SJ.harmonize(score, U.inst().shift).map(c => ({ ...c, t0: c.b0 * u, t1: c.b1 * u })) : [], duck = new SJ.Duck(); let volume = null, vol = 1;
+      if (cs.length) volume = A.chords(voice ? [{ ...cs[0], t0: -4 * u, t1: 0 }, ...cs] : cs, zero, A.CHORD); me.chords = cs.length;
+      if (voice) { A.tone(first.concert, zero - 4 * u - lead, .8); for (let b = 0; b < 4; b++) A.click(zero - (4 - b) * u, b === 0); $('#say').textContent = '最初の音です。4つ数えたら歌います'; if (guide && ears) for (const x of list) if (x.type === 'note') A.tone(x.concert, zero + x.t0, (x.t1 - x.t0) * .94, .35); }
       else for (const x of list) if (x.type === 'note') A.tone(x.concert, zero + x.t0, (x.t1 - x.t0) * .94);
       let shown = -1; await new Promise((ok, no) => { const loop = () => { if (me.dead) return no(U.STOP); const now = A.heard() - zero;
-        if (voice) { const L = A.listen(); frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); }
+        if (voice) { const L = A.listen();
+          if (volume && !ears) { const mine = A.ctx.currentTime + .07 > zero + first.t0; if (!mine && now > -4 * u + .35) duck.partner(now, L.rms); const want = mine ? duck.own(now, L.rms) : 1; if (want !== vol) volume(vol = want); duck.set(now, vol); A.floor = duck.floor; me.dip = mine ? vol : undefined; }
+          frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); }
         let k = list.findIndex(x => now >= x.t0 && now < x.t1); me.target = k >= 0 ? list[k].concert : null; if (k >= 0) { const x = list[k], p = drawn.pos[x.i], nx = list[k + 1] && drawn.pos[list[k + 1].i], q = nx && nx.top === p.top ? nx.x : p.x + 14, cx = p.x + (q - p.x) * (now - x.t0) / (x.t1 - x.t0), c = $('#cursor'); c.setAttribute('x1', cx); c.setAttribute('x2', cx); c.setAttribute('y1', p.top + 6); c.setAttribute('y2', p.bottom - 6);
           if (shown !== k) { shown = k; const b = $('#sheet').getBoundingClientRect(), y = b.top + p.top, H = p.bottom - p.top; if (y < 0 || y + H > innerHeight - 130) window.scrollBy({ top: y - 90, behavior: 'smooth' }); }
           if (voice && x.type === 'note') { const c = frames.at(-1).midi; $('#say').textContent = x.label + (c === null ? '' : `　${U.tell(SJ.centsFrom(x.concert, c))}`); } }
@@ -106,7 +112,8 @@ globalThis.SJ = globalThis.SJ || {};
       stop(); U.save(); const again = () => { page(score); }; U.result(res, { key: 'song-' + score.id, title: `${score.title}（速さ ${score.tempo}）`, retry: again }); const sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = SJ.drawScore(score, width() - 32, { marks }).svg; $('.report .lead').after(sheet);
     });
     $('#pFight').onclick = () => { stop(); SJ.live.song(score); }; $('#pSing').onclick = () => r ? stop() : perform(true); $('#pPlay').onclick = () => perform(false); $('#tempo').oninput = e => { score.tempo = +e.target.value; $('#bpm').textContent = score.tempo; }; $('#tempo').onchange = () => U.save();
-    $('#names').onchange = e => { names = e.target.checked; draw(); }; $('#guide').onchange = e => guide = e.target.checked;
+    $('#names').onchange = e => { names = e.target.checked; draw(); }; $('#guide').onchange = e => guide = e.target.checked; $('#chord').onchange = e => { U.st.chord = e.target.checked; U.save(); };
+    document.querySelectorAll('.scorepage [data-ears]').forEach(b => b.addEventListener('click', () => { if (r) stop(); $('#guideRow').hidden = b.dataset.ears !== '1'; }));
     if (!score.builtin) { $('#pEdit').onclick = () => { if (r) stop(); editing = !editing; sel = -1; marks = {}; tools(); draw(); $('#sheet').scrollIntoView({ block: 'nearest' }); };
       $('#pName').onclick = () => { const v = prompt('楽譜の名前', score.title)?.trim(); if (v) { score.title = v.slice(0, 40); U.save(); $('h1').textContent = score.title; } };
       $('#pDel').onclick = () => { if (confirm(`「${score.title}」を消しますか？`)) { U.st.scores.splice(U.st.scores.indexOf(score), 1); delete U.st.best['song-' + score.id]; U.save(); U.home('score'); } }; }

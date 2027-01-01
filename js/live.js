@@ -11,12 +11,14 @@ globalThis.SJ = globalThis.SJ || {};
     if (mode === 'cold') cues.push({ midi: t0 - i.shift + up, b0: 2, b1: 4 });
     return show({ mon: v.id - 1, title: v.title, venue: v.venue, notes, cues, bpm: v.bpm, a4: v.a4, audio: v, clef: i.clef, fifths: f, key: 'live-' + mode + '-' + v.id, live: v, retry: () => stage(v), play: stage });
   };
+  // 和音の前奏：歌い出しの前の beats 拍に最初の和音を置く。この間に回り込みの大きさも測る
+  const intro = (cs, beats) => cs.length ? [{ ...cs[0], b0: 0, b1: beats }, ...cs.map(c => ({ ...c, b0: c.b0 + beats, b1: c.b1 + beats }))] : null;
   // 楽譜（内蔵曲・写真）をそのままステージにする
   const song = score => {
     const i = U.inst(), alt = SJ.withAlters(score), rows = SJ.timeline(score, i.shift).filter(r => r.type === 'note'), up = U.voiceShift(rows.map(r => r.concert));
     if (!rows.length) return U.toast('音符がありません。「音を直す」から足してください。');
     const notes = rows.map(r => ({ d: alt[r.i].d, alter: alt[r.i].alter, midi: r.written, concert: r.concert + up, label: r.label, b0: r.start + LEAD, b1: r.start + r.beats + LEAD, phrase: Math.floor(r.start / 8) }));
-    return show({ mon: [...score.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 8, title: score.title, notes, cues: [{ midi: notes[0].concert, b0: 0, b1: 2, tonic: true }], bpm: score.tempo, clef: score.clef, fifths: score.fifths, key: 'live-song-' + score.id, retry: () => song(score), back: () => SJ.scorePage(score) });
+    return show({ mon: [...score.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 8, title: score.title, notes, chords: U.st.chord ? intro(SJ.harmonize(score, i.shift), LEAD) : null, cues: [{ midi: notes[0].concert, b0: 0, b1: 2, tonic: true }], bpm: score.tempo, clef: score.clef, fifths: score.fifths, key: 'live-song-' + score.id, retry: () => song(score), back: () => SJ.scorePage(score) });
   };
 
   const show = U.guard(async o => {
@@ -32,6 +34,7 @@ globalThis.SJ = globalThis.SJ || {};
     const duck = new SJ.Duck(); let own = [], volume = null;
     if (song) { own = ears ? [] : [...new Set(o.notes.map(n => n.phrase))].map(p => { const q = o.notes.filter(n => n.phrase === p); return [q[0].b0 * u, q.at(-1).b1 * u]; });
       volume = A.track(song, zero, (end + 1.5) * u, ears ? .75 : .6); for (const [a, b] of own) for (let t = a; t < b - .05; t += u) A.drum(zero + t, 'hat'); }
+    if (o.chords) { own = ears ? [] : [[o.notes[0].b0 * u, o.notes.at(-1).b1 * u]]; volume = A.chords(o.chords.map(c => ({ ...c, t0: c.b0 * u, t1: c.b1 * u })), zero, A.CHORD); }
     for (const c of o.cues) A.tone(c.midi, zero + c.b0 * u, (c.b1 - c.b0) * u * .86, song ? .62 : .5);
     // ---- 画面の座標
     const s = SJ.clamp(H / 24, 13, 19), base = H * .5 + 2 * s, low = o.clef === 'bass' ? 18 : 30, yOf = d => base - (d - low) * s / 2, headW = s * (4.2 + Math.abs(o.fifths)), hx = headW + s * 2.6, mx = W - s * 3.6, ppb = (mx - hx) / LEAD;
@@ -64,8 +67,9 @@ globalThis.SJ = globalThis.SJ || {};
     await new Promise((ok, no) => { const loop = () => { if (r.dead) return no(U.STOP); const nowMs = performance.now(), dt = Math.min(.05, (nowMs - last) / 1000), t = nowMs / 1000; last = nowMs; const now = A.heard() - zero, beat = now / u;
       const L = A.listen();
       // スピーカーのとき：仲間の番に回り込みの大きさを測り、自分の番は声の大きさに合わせて伴奏を残す
-      if (song && !ears && beat > 1 && !o.notes.some(n => beat > n.b0 - .5 && beat < n.b1 + .5)) duck.partner(now, L.rms);
-      if (song && !ears) { const c = A.ctx.currentTime - zero + .07, mine = own.some(([a, b]) => c > a && c < b), want = mine ? duck.own(now, L.rms) : 1; if (want !== vol) { volume(vol = want); } duck.set(now, vol); A.floor = duck.floor; r.dip = mine ? vol : r.dip; } frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); if (frames.length > 900) frames.splice(0, 300);
+      const c0 = A.ctx.currentTime - zero + .07, mine = own.some(([a, b]) => c0 > a && c0 < b);
+      if (volume && !ears && !mine && beat > 1 && !o.notes.some(n => beat > n.b0 - .5 && beat < n.b1 + .5)) duck.partner(now, L.rms);
+      if (volume && !ears) { const want = mine ? duck.own(now, L.rms) : 1; if (want !== vol) { volume(vol = want); } duck.set(now, vol); A.floor = duck.floor; r.dip = mine ? vol : r.dip; } frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); if (frames.length > 900) frames.splice(0, 300);
       for (const n of o.notes) if (!n.done && now > n.b1 * u + .05) judge(n);
       const cur = o.notes.find(n => beat >= n.b0 && beat < n.b1), ref = cur || o.notes.find(n => !n.done) || o.notes.at(-1), call = o.cues.some(c => beat >= c.b0 && beat < c.b1); r.target = cur ? cur.concert : null;
       // 声の高さ → 主人公の高さ。仲間の番に鳴っている音には反応させない。

@@ -3,7 +3,7 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const A = SJ.audio, $ = s => document.querySelector(s), app = () => $('#app');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const KEY = 'solfejuku-v1', DEF = { inst: null, fifths: null, a4: 442, voice: 'high', mode: 'echo', hana: 0, best: {}, clear: {}, ears: false, notes: {}, scores: [], coins: 0, own: [], look: {}, guide: true };
+  const KEY = 'solfejuku-v1', DEF = { inst: null, fifths: null, a4: 442, voice: 'high', mode: 'echo', hana: 0, best: {}, clear: {}, ears: false, notes: {}, scores: [], coins: 0, own: [], look: {}, guide: true, chord: true };
   let st; try { st = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { st = { ...DEF }; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); return true; } catch { return false; } };
   const inst = () => SJ.instrument(st.inst), fifths = () => st.fifths ?? inst().fifths, tonic = () => SJ.tonicMidiNear(fifths(), inst().base);
@@ -51,7 +51,7 @@ globalThis.SJ = globalThis.SJ || {};
   const drills = () => `<div class="seg drills" role="radiogroup" aria-label="練習の種類">${Object.entries(DRILLS).map(([k, v]) => `<button role="radio" aria-checked="${k === subject}" data-drill="${k}">${v}</button>`).join('')}</div>`;
   function deskLesson() { $('#desk').innerHTML = `${drills()}${coach(1, '楽譜の音に声を合わせて、輪を光らせよう。')}${modes(MODE_LESSON)}${lessonList('sing-' + st.mode + '-')}`; SJ.paintAll($('#desk')); }
   const earsPick = () => `<div class="seg" role="radiogroup" aria-label="音の聴きかた">${[[1, 'イヤホン'], [0, 'スピーカー']].map(([v, t]) => `<button role="radio" aria-checked="${!!st.ears === !!v}" data-ears="${v}">${t}</button>`).join('')}</div><p class="sub" id="earsNote">${EARS[+!!st.ears]}</p>`;
-  const EARS = ['自分の番だけ伴奏が小さくなります。マイクに向かって、はっきり歌いましょう。', '伴奏がずっと鳴ります。有線だと音のずれが少なくなります。'];
+  const EARS = ['歌うあいだだけ伴奏が小さくなります。マイクに向かって、はっきり歌いましょう。', '伴奏がずっと鳴ります。有線だと音のずれが少なくなります。'];
   function stageCard(id) {
     const l = SJ.LIVES[id - 1], f = SJ.transposeKey(l.fifths, inst().shift);
     frame(`<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center"><b>${inst().name}の${inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${keyName(f)}（実音 ${SJ.concertName(SJ.tonicMidiNear(l.fifths, 60))}）</p>
@@ -186,5 +186,5 @@ globalThis.SJ = globalThis.SJ || {};
     else if (d.mode) { st.mode = d.mode; save(); if (subject === 'lesson') { deskLesson(); return; } document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#modeNote').textContent = MODE_GAME[d.mode]; } else if (d.voice) { st.voice = d.voice; save(); document.querySelectorAll('[data-voice]').forEach(x => x.setAttribute('aria-checked', x === b)); }
     else if (d.lesson) (subject === 'ear' ? ear : SJ.arcade.sing)(SJ.LESSONS[d.lesson - 1]); else if (d.quiz) quiz(); else if (d.german) german(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && run) { end(); A.micOff(); if (run === null && app().classList.contains('play')) { home(); toast('画面を離れたので、練習を止めました。'); } } });
-  Object.assign(SJ, { boot: () => { A.a4 = st.a4; SJ.look = SJ.play.look(st); SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, inst, fifths, settle, result, tell, stamp, keyName, makers, shuffle, gain, get st() { return st; }, get run() { return run; } } });
+  Object.assign(SJ, { boot: () => { A.a4 = st.a4; SJ.look = SJ.play.look(st); SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, inst, fifths, settle, result, tell, stamp, keyName, makers, earsPick, shuffle, gain, get st() { return st; }, get run() { return run; } } });
 })();

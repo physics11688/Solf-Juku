@@ -2,7 +2,7 @@
 // 時計は Beat Paradise（実際に鳴っている時刻を getOutputTimestamp で読む）の考え方を引き継ぐ。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
-  let ctx = null, master = null, stream = null, source = null, analyser = null, buf = null, wave = null, live = new Set(), pending = null;
+  let ctx = null, master = null, stream = null, source = null, analyser = null, buf = null, wave = null, pad = null, live = new Set(), pending = null;
   const A = {
     a4: 442,
     get ctx() { return ctx; }, get micOn() { return !!stream; },
@@ -12,7 +12,7 @@ globalThis.SJ = globalThis.SJ || {};
         ctx = new C({ latencyHint: 'interactive' });
         master = ctx.createGain(); master.gain.value = .55; const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
         // 倍音を少し入れると、小さなスピーカーでも低い音が聞き取れる。
-        const r = new Float32Array(9), i = new Float32Array([0, 1, .55, .38, .2, .12, .07, .04, .02]); wave = ctx.createPeriodicWave(r, i);
+        const r = new Float32Array(9), i = new Float32Array([0, 1, .55, .38, .2, .12, .07, .04, .02]); wave = ctx.createPeriodicWave(r, i); pad = null;
       }
       if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((_, j) => setTimeout(() => j(Error('音声を開始できませんでした。もう一度押してください。')), 3000))]);
       return ctx;
@@ -36,6 +36,15 @@ globalThis.SJ = globalThis.SJ || {};
       const t = ctx.currentTime + .01, seq = { hana: [84, 88, 91, 96], double: [84, 91], maru: [84], miss: [55] }[kind] || [];
       seq.forEach((m, i) => A.tone(m, t + i * .07, .12, kind === 'miss' ? .25 : .2));
     },
+    // 和音の伴奏。chords の t0/t1 は zero からの秒。track と同じく、音量の割合を変える関数を返す。
+    chords(chords, zero, vol) {
+      const bus = ctx.createGain(); bus.gain.value = vol; const duck = ctx.createGain(); bus.connect(duck); duck.connect(master); let left = 0;
+      pad ||= ctx.createPeriodicWave(new Float32Array(7), new Float32Array(A.PAD));
+      for (const c of chords) for (const [m, v] of [[c.bass, A.BASS], ...c.notes.map(m => [m, 1])]) { const o = ctx.createOscillator(), g = ctx.createGain(), t = zero + c.t0, e = zero + c.t1; o.setPeriodicWave(pad); o.frequency.value = SJ.toHz(m, A.a4);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .03); g.gain.setTargetAtTime(v * .7, t + .03, .35); g.gain.setTargetAtTime(0, Math.max(t + .03, e - .07), .03); o.connect(g); g.connect(bus); o.start(t); o.stop(e + .12); live.add(o); left++; o.onended = () => { live.delete(o); g.disconnect(); if (!--left) duck.disconnect(); }; }
+      return v => duck.gain.setTargetAtTime(v, ctx.currentTime, .035);
+    },
+    PAD: [0, 1, .5, .3, .14, .08, .04], BASS: 1.25, CHORD: .15,
     silence() { for (const o of live) { try { o.stop(); } catch {} } live.clear(); },
     // 耳に届いている時刻
     heard() { try { const s = ctx.getOutputTimestamp?.(); if (s && s.performanceTime > 0 && Math.abs(performance.now() - s.performanceTime) < 500) return s.contextTime + (performance.now() - s.performanceTime) / 1000; } catch {} return ctx.currentTime - (ctx.baseLatency || 0) - (ctx.outputLatency || 0); },
