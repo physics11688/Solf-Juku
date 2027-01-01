@@ -65,6 +65,16 @@ globalThis.SJ = globalThis.SJ || {};
   const english = n => LETTERS[mod(n.d, 7)] + mark(n.alter);
   const concertName = midi => english(spell(midi, -2));
 
+  // 合奏で実音を指すときのドイツ音名。[表記, 読み, 音名(0=C), 変化]
+  const GERMAN = [['C', 'ツェー', 0, 0], ['D', 'デー', 1, 0], ['E', 'エー', 2, 0], ['F', 'エフ', 3, 0], ['G', 'ゲー', 4, 0], ['A', 'アー', 5, 0], ['H', 'ハー', 6, 0], ['B', 'ベー', 6, -1], ['Es', 'エス', 2, -1], ['As', 'アス', 5, -1], ['Des', 'デス', 1, -1], ['Ges', 'ゲス', 4, -1], ['Fis', 'フィス', 3, 1], ['Cis', 'ツィス', 0, 1], ['Gis', 'ギス', 4, 1]];
+  // ドイツ音名（実音）を、その楽器の楽譜の音にする。綴りも音名の段数どおりに移す（Fis → アルトサックスではレ♯）。
+  function germanFor(ins) {
+    return GERMAN.map(([name, read, l, a]) => { let d = 28 + l + ins.steps, midi = midiOf(28 + l, a) + ins.shift; const o = Math.round((ins.base + 4 - midi) / 12); d += 7 * o; midi += 12 * o; return { name, read, d, midi, alter: midi - midiOf(d), concert: midi - ins.shift }; })
+      .filter(n => Math.abs(n.alter) <= 1 && !(n.alter === 1 && [2, 6].includes(mod(n.d, 7))) && !(n.alter === -1 && [0, 3].includes(mod(n.d, 7))));
+  }
+  // 同じ高さの別の書きかた（レ♯ → ミ♭）。なければ null。
+  function twin(n) { if (!n.alter) return null; const d = n.d + n.alter, t = { d, midi: n.midi, alter: n.midi - midiOf(d) }; return Math.abs(t.alter) === 1 ? t : null; }
+
   // 調号・音名ごと移調する（半音 semis、音名 steps 段）。
   function transposeKey(fifths, semis) {
     const raw = fifths + mod(semis * 7, 12);
@@ -118,14 +128,14 @@ globalThis.SJ = globalThis.SJ || {};
   // 授業の内容。deg = 音階の何番目か（0 = 主音）、c = 半音の変化。
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const LESSONS = [
-    { id: 1, title: 'はじめの3音', note: '主音からとなりへ', degs: range(0, 2), leap: 2 },
-    { id: 2, title: '5つの音', note: '主音から5番目まで', degs: range(0, 4), leap: 2 },
-    { id: 3, title: '主和音', note: '和音の音をとぶ', degs: [0, 2, 4, 7], leap: 9 },
-    { id: 4, title: '音階', note: '1オクターブ、となりの音', degs: range(0, 7), leap: 2 },
-    { id: 5, title: 'とびこえ', note: '3度より広くとぶ', degs: range(0, 7), leap: 9, min: 2 },
-    { id: 6, title: '主音より下', note: '下の5番目から上の5番目', degs: range(-3, 4), leap: 9 },
-    { id: 7, title: '♯と♭', note: '音階にない音', degs: range(0, 7), leap: 4, chroma: .45 },
-    { id: 8, title: '卒業試験', note: 'ぜんぶ混ぜて', degs: range(-3, 9), leap: 9, chroma: .3 },
+    { id: 1, title: '最初の3音', note: '主音から順次進行', degs: range(0, 2), leap: 2 },
+    { id: 2, title: '5つの音', note: '主音から第5音まで', degs: range(0, 4), leap: 2 },
+    { id: 3, title: '主和音', note: '分散和音の跳躍', degs: [0, 2, 4, 7], leap: 9 },
+    { id: 4, title: '音階', note: '1オクターブの順次進行', degs: range(0, 7), leap: 2 },
+    { id: 5, title: '跳躍', note: '3度以上の跳躍', degs: range(0, 7), leap: 9, min: 2 },
+    { id: 6, title: '主音より下', note: '下の第5音から上の第5音まで', degs: range(-3, 4), leap: 9 },
+    { id: 7, title: '♯と♭', note: '臨時記号つきの音', degs: range(0, 7), leap: 4, chroma: .45 },
+    { id: 8, title: '卒業試験', note: '全範囲の総合問題', degs: range(-3, 9), leap: 9, chroma: .3 },
   ];
   function degreeNote(tonic, fifths, deg, c = 0) {
     const root = spell(tonic, fifths), d = root.d + deg, alter = keyAlters(fifths)[mod(d, 7)] + c;
@@ -160,5 +170,5 @@ globalThis.SJ = globalThis.SJ || {};
   }
 
   Object.assign(SJ, { NAT, SOLFA, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
-    concertName, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark });
+    concertName, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark });
 })();

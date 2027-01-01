@@ -51,11 +51,11 @@ globalThis.SJ = globalThis.SJ || {};
   const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
   const GRADES = [
-    { id: 'hana', label: '花丸', max: 15, points: 1000 },
-    { id: 'double', label: '◎', max: 30, points: 800 },
-    { id: 'maru', label: '○', max: 50, points: 500 },
+    { id: 'hana', label: 'PERFECT', max: 15, points: 1000 },
+    { id: 'double', label: 'GREAT', max: 30, points: 800 },
+    { id: 'maru', label: 'GOOD', max: 50, points: 500 },
   ];
-  const MISS = { id: 'miss', label: 'もう一度', points: 0 };
+  const MISS = { id: 'miss', label: 'MISS', points: 0 };
   const gradeOf = cents => cents === null ? MISS : GRADES.find(g => Math.abs(cents) <= g.max) || MISS;
   const rank = v => v >= .95 ? 'S' : v >= .8 ? 'A' : v >= .65 ? 'B' : v >= .45 ? 'C' : 'D';
 

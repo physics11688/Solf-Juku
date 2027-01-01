@@ -20,10 +20,10 @@ globalThis.SJ = globalThis.SJ || {};
   };
 
   const show = U.guard(async o => {
-    const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'おしい').catch(() => {});
+    const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'PERFECT').catch(() => {});
     Object.assign(r, { log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, M = SJ.MON[o.mon], full = o.notes.length * 1000;
-    U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場のもりあがり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
-      <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `${M.name}の歌を聴いて、歌い返そう` : '楽譜どおりに歌おう'}</p>
+    U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
+      <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
       <div class="stats"><span>コンボ <b id="cb">0</b></span><span>スコア <b id="sc">0</b></span></div></div>`, 'play fight');
     const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.height = H + 'px'; g.scale(K, K);
     const end = Math.max(...o.notes.map(n => n.b1)) + 1, zero = A.ctx.currentTime + .25 + 4 * u;
@@ -40,16 +40,16 @@ globalThis.SJ = globalThis.SJ || {};
     const frames = [], fx = [], trail = [], clouds = Array.from({ length: 5 }, (_, i) => ({ x: W * i / 4, y: H * (.08 + .05 * (i * 7 % 4)), z: .6 + (i * 3 % 5) / 7 }));
     const S = { y: yOf(o.notes[0].d), tilt: 0, oops: 0, joy: 0, msg: null, heat: 0 }, boom = (x, y, c, n = 12) => { for (let i = 0; i < n; i++) { const a = Math.random() * T, v = 60 + Math.random() * 190; fx.push({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, life: .6, r: 3 + Math.random() * 4 }); } };
     const crowd = Array.from({ length: Math.ceil(W / 26) }, (_, i) => ({ x: i * 26 + 10, p: (i * 37 % 10) / 10 * T, r: 12 + i * 13 % 5, c: ['#ff5f9e', '#ffe347', '#3fe0bd', '#58c8ff'][i * 7 % 4] }));
-    const WORD = { hana: ['花丸！', '#ef3d5b'], double: ['いいね！', '#ff8a00'], maru: ['OK', '#1d8fd6'], miss: ['おしい', '#6b5a80'] };
+    const WORD = { hana: ['PERFECT', '#ef3d5b'], double: ['GREAT', '#ff8a00'], maru: ['GOOD', '#1d8fd6'], miss: ['MISS', '#6b5a80'] };
     function judge(n) {
       const q = SJ.scorePerformance([{ type: 'note', concert: n.concert, t0: n.b0 * u, t1: n.b1 * u }], frames, { onset: .35, onsetMax: .3 })[0], ok = q.grade.points > 0, x = n.b0 * u; n.done = true; n.ok = ok;
       r.log.push({ grade: q.grade, cents: q.cents, label: n.label }); r.points += q.grade.points; r.combo = ok ? r.combo + 1 : 0; r.maxCombo = Math.max(r.maxCombo, r.combo); U.remember(n.midi, q.cents !== null && ok ? q.cents : null); if (q.grade.id === 'hana') U.st.hana++;
       for (const f of fx) if (f.k === 'word') f.life = Math.min(f.life, .12);
       const y = yOf(n.d), [w, c] = WORD[q.grade.id]; fx.push({ k: 'word', x: hx + s, y: Math.max(40, y - s * 3), text: w, c, life: .9, z: q.grade.id === 'hana' ? 30 : 24 });
       if (ok) { S.joy = .5; fx.push({ k: 'shot', x0: hx, y0: y, to: 40 + Math.random() * (W - 80), life: .45, full: .45, c, big: q.grade.id === 'hana' }); boom(hx + s, y, c, q.grade.id === 'hana' ? 16 : 8); if (r.combo === 8) S.msg = { t: 1.4, text: '最高潮！' }; }
-      else { S.oops = .5; $('#say').textContent = q.cents === null ? `${n.label}：声が届かなかったよ` : `${n.label}：${Math.abs(q.cents) >= 75 ? `半音${Math.round(Math.abs(q.cents) / 100)}つぶん` : '少し'}${q.cents > 0 ? '高かった' : '低かった'}`; }
-      const before = S.heat; S.heat = Math.min(1, r.points / full / HEAT); $('#heat').style.transform = `scaleX(${S.heat})`; if (before < .5 && S.heat >= .5) S.msg = { t: 1.6, text: 'アンコール確定！' };
-      const same = o.notes.filter(z => z.phrase === n.phrase); if (same.length > 1 && same.at(-1) === n && same.every(z => z.ok)) fx.push({ k: 'word', x: mx - s, y: H * .2, text: '息ぴったり！', c: '#ff5f9e', life: 1.1, z: 22 });
+      else { S.oops = .5; $('#say').textContent = q.cents === null ? `${n.label}：声を検出できませんでした` : `${n.label}：${Math.abs(q.cents) >= 75 ? `半音${Math.round(Math.abs(q.cents) / 100)}つ分` : '少し'}${q.cents > 0 ? '高かった' : '低かった'}`; }
+      const before = S.heat; S.heat = Math.min(1, r.points / full / HEAT); $('#heat').style.transform = `scaleX(${S.heat})`; if (before < .5 && S.heat >= .5) S.msg = { t: 1.6, text: 'クリアライン到達' };
+      const same = o.notes.filter(z => z.phrase === n.phrase); if (same.length > 1 && same.at(-1) === n && same.every(z => z.ok)) fx.push({ k: 'word', x: mx - s, y: H * .2, text: 'フレーズ完成', c: '#ff5f9e', life: 1.1, z: 22 });
       $('#cb').textContent = r.combo; $('#sc').textContent = r.points.toLocaleString(); U.save();
     }
     const bendY = c => Math.sign(c) * (Math.abs(c) <= 50 ? Math.abs(c) / 50 * s * .8 : s * .8 + (Math.min(700, Math.abs(c)) - 50) / 100 * s * .5);

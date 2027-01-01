@@ -34,3 +34,11 @@ test('保持の判定',()=>{
 });
 test('通し演奏の採点',()=>{const rows=[{type:'note',concert:60,t0:0,t1:.5},{type:'note',concert:62,t0:.5,t1:1},{type:'note',concert:64,t0:1,t1:1.5}],frames=[];for(let t=0;t<1;t+=.02)frames.push({t,midi:t<.5?48.05:62.4});for(let t=1;t<1.5;t+=.02)frames.push({t,midi:null});
  assert.deepEqual(S.scorePerformance(rows,frames).map(r=>r.grade.id),['hana','maru','miss'])});
+
+test('ドイツ音名を自分の楽器のドレミにする',()=>{const f=(id,n)=>S.solfa(S.germanFor(S.instrument(id)).find(x=>x.name===n));
+ assert.deepEqual(['Fis','Es','B','As','H'].map(n=>f('alto-sax',n)),['レ♯','ド','ソ','ファ','ソ♯']);assert.deepEqual(['Fis','Es','B','As','H'].map(n=>f('bb-trumpet',n)),['ソ♯','ファ','ド','シ♭','ド♯']);assert.deepEqual(['Fis','Es','B'].map(n=>f('f-horn',n)),['ド♯','シ♭','ファ']);assert.equal(f('trombone','Fis'),'ファ♯');
+ for(const i of S.INSTRUMENTS){const l=S.germanFor(i);assert.ok(l.length>=10,i.id);for(const n of l){assert.equal(n.midi,S.midiOf(n.d,n.alter));assert.ok(Math.abs(n.alter)<=1)}}assert.equal(S.solfa(S.twin(S.germanFor(S.instrument('alto-sax')).find(x=>x.name==='Fis'))),'ミ♭')});
+
+test('ライブと収録曲は、どの楽器でも移調譜で、実音は同じ',()=>{require('../js/livedata.js');require('../js/songs.js');const pc=m=>S.mod(m,12);
+ for(const i of S.INSTRUMENTS){for(const v of S.LIVES){const f=S.transposeKey(v.fifths,i.shift),w=S.tonicMidiNear(f,i.base),c=S.tonicMidiNear(v.fifths,60);assert.ok(Math.abs(f)<=6);for(const [,q] of v.phrases)for(const [d] of q)assert.equal(pc(S.degreeNote(w,f,d).midi-i.shift),pc(S.degreeNote(c,v.fifths,d).midi),i.id+v.title)}
+  for(const {id} of S.SONGS){const s=S.songScore(id,i,i.fifths);assert.equal(s.clef,i.clef);for(const n of S.timeline(s,i.shift))if(n.type==='note')assert.equal(n.written-n.concert,i.shift)}}});
