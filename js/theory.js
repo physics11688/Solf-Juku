@@ -63,12 +63,11 @@ globalThis.SJ = globalThis.SJ || {};
   const solfa = n => SOLFA[mod(n.d, 7)] + mark(n.alter);
   // 実音は合奏で使う言い方（英語音名）で示す。
   const english = n => LETTERS[mod(n.d, 7)] + mark(n.alter);
-  // シの実音は、ドイツ音名のB（＝シ♭）と取り違えないよう B♮ と書く。
-  const concertName = midi => english(spell(midi, -2)).replace(/^B$/, 'B♮');
+  const concertName = midi => english(spell(midi, -2));
 
-  // 合奏で実音を指すときのドイツ音名。[表記, 読み, 音名(0=C), 変化]
-  const GERMAN = [['C', 'ツェー', 0, 0], ['D', 'デー', 1, 0], ['E', 'エー', 2, 0], ['F', 'エフ', 3, 0], ['G', 'ゲー', 4, 0], ['A', 'アー', 5, 0], ['H', 'ハー', 6, 0], ['B', 'ベー', 6, -1], ['Es', 'エス', 2, -1], ['As', 'アス', 5, -1], ['Des', 'デス', 1, -1], ['Ges', 'ゲス', 4, -1], ['Fis', 'フィス', 3, 1], ['Cis', 'ツィス', 0, 1], ['Gis', 'ギス', 4, 1]];
-  // ドイツ音名（実音）を、その楽器の楽譜の音にする。綴りも音名の段数どおりに移す（Fis → アルトサックスではレ♯）。
+  // 吹奏楽の慣例：実音はアルファベットで書き（B♭, F♯）、ドイツ音名で読む（ベー, フィス）。だからBはハー。[表記, 読み, 音名(0=C), 変化]
+  const GERMAN = [['C', 'ツェー', 0, 0], ['D', 'デー', 1, 0], ['E', 'エー', 2, 0], ['F', 'エフ', 3, 0], ['G', 'ゲー', 4, 0], ['A', 'アー', 5, 0], ['B', 'ハー', 6, 0], ['B♭', 'ベー', 6, -1], ['E♭', 'エス', 2, -1], ['A♭', 'アス', 5, -1], ['D♭', 'デス', 1, -1], ['G♭', 'ゲス', 4, -1], ['F♯', 'フィス', 3, 1], ['C♯', 'ツィス', 0, 1], ['G♯', 'ギス', 4, 1]];
+  // ドイツ音名（実音）を、その楽器の楽譜の音にする。綴りも音名の段数どおりに移す（F♯ → アルトサックスではレ♯）。
   function germanFor(ins) {
     return GERMAN.map(([name, read, l, a]) => { let d = 28 + l + ins.steps, midi = midiOf(28 + l, a) + ins.shift; const o = Math.round((ins.base + 4 - midi) / 12); d += 7 * o; midi += 12 * o; return { name, read, d, midi, alter: midi - midiOf(d), concert: midi - ins.shift }; })
       .filter(n => Math.abs(n.alter) <= 1 && !(n.alter === 1 && [2, 6].includes(mod(n.d, 7))) && !(n.alter === -1 && [0, 3].includes(mod(n.d, 7))));

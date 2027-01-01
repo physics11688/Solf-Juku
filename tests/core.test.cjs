@@ -36,11 +36,11 @@ test('通し演奏の採点',()=>{const rows=[{type:'note',concert:60,t0:0,t1:.5
  assert.deepEqual(S.scorePerformance(rows,frames).map(r=>r.grade.id),['hana','maru','miss'])});
 
 test('ドイツ音名を自分の楽器のドレミにする',()=>{const f=(id,n)=>S.solfa(S.germanFor(S.instrument(id)).find(x=>x.name===n));
- assert.deepEqual(['Fis','Es','B','As','H'].map(n=>f('alto-sax',n)),['レ♯','ド','ソ','ファ','ソ♯']);assert.deepEqual(['Fis','Es','B','As','H'].map(n=>f('bb-trumpet',n)),['ソ♯','ファ','ド','シ♭','ド♯']);assert.deepEqual(['Fis','Es','B'].map(n=>f('f-horn',n)),['ド♯','シ♭','ファ']);assert.equal(f('trombone','Fis'),'ファ♯');
- for(const i of S.INSTRUMENTS){const l=S.germanFor(i);assert.ok(l.length>=10,i.id);for(const n of l){assert.equal(n.midi,S.midiOf(n.d,n.alter));assert.ok(Math.abs(n.alter)<=1)}}assert.equal(S.solfa(S.twin(S.germanFor(S.instrument('alto-sax')).find(x=>x.name==='Fis'))),'ミ♭')});
+ assert.deepEqual(['F♯','E♭','B♭','A♭','B'].map(n=>f('alto-sax',n)),['レ♯','ド','ソ','ファ','ソ♯']);assert.deepEqual(['F♯','E♭','B♭','A♭','B'].map(n=>f('bb-trumpet',n)),['ソ♯','ファ','ド','シ♭','ド♯']);assert.deepEqual(['F♯','E♭','B♭'].map(n=>f('f-horn',n)),['ド♯','シ♭','ファ']);assert.equal(f('trombone','F♯'),'ファ♯');
+ for(const i of S.INSTRUMENTS){const l=S.germanFor(i);assert.ok(l.length>=10,i.id);for(const n of l){assert.equal(n.midi,S.midiOf(n.d,n.alter));assert.ok(Math.abs(n.alter)<=1)}}assert.equal(S.solfa(S.twin(S.germanFor(S.instrument('alto-sax')).find(x=>x.name==='F♯'))),'ミ♭')});
 
 test('ライブと収録曲は、どの楽器でも移調譜で、実音は同じ',()=>{require('../js/livedata.js');require('../js/songs.js');const pc=m=>S.mod(m,12);
  for(const i of S.INSTRUMENTS){for(const v of S.LIVES){const f=S.transposeKey(v.fifths,i.shift),w=S.tonicMidiNear(f,i.base),c=S.tonicMidiNear(v.fifths,60);assert.ok(Math.abs(f)<=6);for(const [,q] of v.phrases)for(const [d] of q)assert.equal(pc(S.degreeNote(w,f,d).midi-i.shift),pc(S.degreeNote(c,v.fifths,d).midi),i.id+v.title)}
   for(const {id} of S.SONGS){const s=S.songScore(id,i,i.fifths);assert.equal(s.clef,i.clef);for(const n of S.timeline(s,i.shift))if(n.type==='note')assert.equal(n.written-n.concert,i.shift)}}});
 
-test('ドイツ音名のBはシ♭、Hはシ♮',()=>{const g=S.germanFor(S.instrument('concert')),f=n=>g.find(x=>x.name===n);assert.equal(S.mod(f('B').concert,12),10);assert.equal(S.mod(f('H').concert,12),11);assert.equal(f('B').read,'ベー');assert.equal(f('H').read,'ハー');assert.equal(S.concertName(71),'B♮');assert.equal(S.concertName(70),'B♭')});
+test('表記はアルファベット、読みはドイツ音名',()=>{const g=S.germanFor(S.instrument('concert')),f=n=>g.find(x=>x.name===n);for(const [n,r,pc] of [['B♭','ベー',10],['B','ハー',11],['F♯','フィス',6],['E♭','エス',3]]){assert.equal(f(n).read,r);assert.equal(S.mod(f(n).concert,12),pc)}for(const n of g)if(!/♯/.test(n.name))assert.equal(S.concertName(n.concert).replace('F♯','G♭').replace('C♯','D♭'),n.name);assert.equal(S.concertName(71),'B')});

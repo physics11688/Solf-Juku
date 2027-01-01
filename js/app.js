@@ -64,11 +64,10 @@ globalThis.SJ = globalThis.SJ || {};
       <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => `<td>${SJ.concertName(60 + n - inst().shift)}</td>`).join('')}</tr></table>`;
   }
 
-  const gread = n => /^[BH]$/.test(n.name) ? `${n.read}＝${SJ.concertName(n.concert)}` : n.read; // BとHは英語音名と食い違うので、どの音かも示す
   function deskGerman() {
-    $('#desk').innerHTML = `${drills()}<p class="lead">合奏で「Fis」「Es」と言われたとき、自分の楽譜のドレミに置き換える10問です。ドイツ音名のBはシ♭、Hはシ♮です。</p>
+    $('#desk').innerHTML = `${drills()}<p class="lead">合奏で「フィス」「エス」と言われたとき、自分の楽譜のドレミに置き換える10問です。表記はアルファベット、読みはドイツ音名です。</p>
       <button class="go" data-german="1">10問始める</button><div class="sub center">自己ベスト ${bestMark('german')}</div>
-      <h2>${inst().name}の早見表</h2><div class="names">${SJ.germanFor(inst()).map(n => `<div><b>${n.name}</b><small>${gread(n)}</small><em>${SJ.solfa(n)}</em></div>`).join('')}</div>`;
+      <h2>${inst().name}の早見表</h2><div class="names">${SJ.germanFor(inst()).map(n => `<div><b>${n.name}</b><small>${n.read}</small><em>${SJ.solfa(n)}</em></div>`).join('')}</div>`;
   }
 
   // ---------- 楽器と声の設定
@@ -180,12 +179,12 @@ globalThis.SJ = globalThis.SJ || {};
     return { ins: i, n: SJ.spell(m, -1), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : '実音', ask: `${i.name}の${toConcert ? `楽譜の「${W(m)}」。実音は？` : `人へ「実音${C(m - i.shift)}ください」。楽譜ではどの音？`}`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${C(m - i.shift)}`, concert: m - i.shift };
   }; });
   const german = quizzes('german', 'ドイツ音名クイズ', 4, i => {
-    const all = SJ.germanFor(i), easy = shuffle(all.filter(n => 'CDFGAB'.includes(n.name))).slice(0, 3), list = [...easy, ...shuffle(all.filter(n => !'CDFGAB'.includes(n.name))).slice(0, 7)]; while (list.length < 10) list.push(all.find(n => !list.includes(n)));
+    const EASY = ['C', 'D', 'F', 'G', 'A', 'B♭'], all = SJ.germanFor(i), easy = shuffle(all.filter(n => EASY.includes(n.name))).slice(0, 3), list = [...easy, ...shuffle(all.filter(n => !EASY.includes(n.name))).slice(0, 7)]; while (list.length < 10) list.push(all.find(n => !list.includes(n)));
     return k => { const n = list[k], sp = m => ({ ...SJ.spell(m, n.alter > 0 ? 3 : -3), midi: m }), pc = m => SJ.mod(m, 12), right = SJ.solfa(n), wrong = [], used = [pc(n.midi)];
       // 誤答：移調を忘れた音、逆向きに移調した音、半音違い、隣の音名
       const near = shuffle([-1, 1].flatMap(c => [sp(n.midi + c), sp(n.midi + 2 * c), sp(n.midi + 3 * c)]));
       for (const x of [sp(n.concert), sp(n.concert - i.shift), ...near]) if (wrong.length < 3 && !used.includes(pc(x.midi)) && !wrong.includes(SJ.solfa(x))) { wrong.push(SJ.solfa(x)); used.push(pc(x.midi)); }
-      const t = SJ.twin(n); return { ins: i, n, hide: true, head: n.name, sub: gread(n), ask: `実音「${n.name}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
+      const t = SJ.twin(n); return { ins: i, n, hide: true, head: n.name, sub: n.read, ask: `「${n.read}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
   });
 
   // ---------- 成績表
