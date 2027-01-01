@@ -48,3 +48,7 @@ test('表記はアルファベット、読みはドイツ音名',()=>{const g=S.
 test('どの実音にも読みがある',()=>{for(let m=48;m<72;m++)assert.ok(S.concertRead(S.concertName(m)),S.concertName(m));assert.equal(S.concertRead('B♭'),'ベー');assert.equal(S.concertRead('B'),'ハー')});
 
 test('ライブの調は吹奏楽の♭系で、移調譜の調号が多くなりすぎない',()=>{for(const v of S.LIVES){assert.ok(v.fifths<=-1&&v.fifths>=-4,v.title);for(const [id,max] of [['bb-trumpet',2],['alto-sax',2],['f-horn',3]])assert.ok(Math.abs(S.transposeKey(v.fifths,S.instrument(id).shift))<=max,v.title+id)}});
+
+require('../js/play.js');
+test('今日の課題：達成でコイン、翌日は新しくなり連続日数が増える',()=>{const st={coins:0,own:[],look:{}},d='2027-01-31',n='2027-02-01',P=S.play;const ms=P.pickOf(d);assert.equal(ms.length,3);for(const [,,k,need] of ms)P.event(st,k,need,d);assert.equal(st.coins,40*3+60);for(const [,,k,need] of ms)P.event(st,k,need,d);assert.equal(st.coins,180,'同じ日に二度もらえない');assert.ok(P.missions(st,d).every(m=>m.done));assert.equal(P.streak(st,d),1);P.event(st,'run',1,n);assert.equal(P.streak(st,n),2);assert.ok(P.missions(st,n).every(m=>!m.done));assert.equal(P.streak(st,'2027-02-05'),0)});
+test('着せ替え：コインが足りないと買えず、買った物は何度でも着られる',()=>{const P=S.play,st={coins:100,own:[],look:{}};assert.equal(P.wear(st,'extra','shade'),false);assert.equal(st.coins,100);assert.ok(P.wear(st,'hair','aqua'));assert.equal(st.coins,20);assert.ok(P.wear(st,'hair','pink'));assert.ok(P.wear(st,'hair','aqua'));assert.equal(st.coins,20);assert.equal(P.look(st).hair,'#12c8e6')});

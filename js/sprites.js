@@ -47,22 +47,46 @@ globalThis.SJ = globalThis.SJ || {};
     note(g, c, m) { shape(g, 'M-.78 -.55L-.5 -.68L-.42 -.5L-.7 -.37Z', '#fff', .05); },
   };
   // 人物。o.full で全身、o.bust で肩まで、どちらもなければ頭だけ
+  // ポーズ。腕＝[肩x,y, ひじx,y, 手x,y, 手の形]、脚＝[付け根x, ひざx,y, 足x,y, 足の角度, つま先の向き]
+  const HIP_L = [-.42, 1.16, -1.12, 1.62, -.56, 2.06], HIP_R = [.42, 1.16, 1.12, 1.62, .56, 2.06];
+  const POSES = {
+    note: { lean: .1, tilt: -.14, hip: -.08, legs: [[-.2, -.62, 3.12, -.72, 3.88, .0, -1], [.2, .82, 2.98, 1.02, 3.84, -.05, 1]], rest: [HIP_L, [.42, 1.16, 1.0, 1.55, 1.18, .95, 'peace']], sing: [[-.42, 1.16, -1.05, 1.3, -1.3, .72], [.42, 1.16, .98, .82, 1.32, .05, 'point']] },
+    buns: { lean: -.1, tilt: .16, hip: .1, legs: [[-.2, -.28, 3.1, -.5, 3.88, 0, -1], [.2, .72, 2.92, .3, 3.6, .55, 1]], rest: [[-.42, 1.16, -1.05, 1.5, -1.12, .9, 'peace'], HIP_R], sing: [[-.42, 1.16, -1.1, 1.0, -1.2, .3, 'peace'], [.42, 1.16, 1.1, 1.0, 1.25, .3, 'peace']] },
+    spikes: { lean: .14, tilt: -.08, hip: -.12, legs: [[-.2, -.85, 3.0, -1.0, 3.84, .05, -1], [.2, .7, 3.05, .92, 3.88, 0, 1]], rest: [[-.42, 1.16, -1.1, 1.55, -.95, 2.2], [.42, 1.16, 1.02, 1.5, 1.28, 1.0]], sing: [[-.42, 1.16, -1.12, 1.5, -1.2, 2.05], [.42, 1.16, .95, .7, 1.2, -.05]] },
+    pony: { lean: -.08, tilt: .1, hip: .14, legs: [[-.2, -.3, 3.1, -.62, 3.86, 0, -1], [.2, .3, 3.15, .36, 3.9, 0, 1]], rest: [HIP_L, [.42, 1.16, .9, 1.72, .84, 2.4]], sing: [HIP_L, [.42, 1.16, 1.0, 1.75, .44, 1.3, 'mic']] },
+    beanie: { lean: .08, tilt: .1, hip: 0, legs: [[-.2, -.9, 2.95, -.78, 3.84, 0, -1], [.2, .9, 2.95, .78, 3.84, 0, 1]], rest: [[-.42, 1.16, -.92, 1.75, -.3, 1.92, '', 1], [.42, 1.16, .92, 1.75, .3, 1.92, '', 1]], sing: [[-.42, 1.16, -1.12, 1.42, -1.3, .85], [.42, 1.16, 1.05, .95, 1.3, .25, 'peace']] },
+    afro: { lean: -.14, tilt: .08, hip: .1, legs: [[-.2, -.4, 3.08, -.78, 3.84, 0, -1], [.2, .95, 2.82, 1.3, 3.5, -.45, 1]], rest: [[-.42, 1.16, -1.1, 1.4, -1.32, .8], [.42, 1.16, 1.08, 1.62, 1.42, 2.02]], sing: [[-.42, 1.16, -1.12, .95, -1.42, .3], [.42, 1.16, 1.12, .95, 1.42, .3]] },
+    twin: { lean: .06, tilt: -.16, hip: -.06, legs: [[-.2, -.75, 2.9, -1.15, 3.42, .55, -1], [.2, .3, 3.1, .25, 3.86, 0, 1]], rest: [[-.42, 1.16, -1.08, 1.42, -1.35, 1.9], [.42, 1.16, 1.05, 1.45, 1.05, .9, 'peace']], sing: [[-.42, 1.16, -1.08, 1.0, -1.3, .45], [.42, 1.16, 1.08, 1.0, 1.3, .45]] },
+    cap: { lean: -.16, tilt: .12, hip: .12, legs: [[-.2, -.62, 3.1, -1.05, 3.82, .05, -1], [.2, .72, 2.95, .78, 3.86, 0, 1]], rest: [[-.42, 1.16, -1.1, 1.62, -.72, 2.18], [.42, 1.16, .98, 1.72, .42, 1.55, '', 1]], sing: [[-.42, 1.16, -1.1, 1.45, -1.5, 1.72], [.42, 1.16, 1.05, 1.72, .46, 1.3, 'mic']] },
+    crown: { lean: .1, tilt: -.12, hip: -.14, legs: [[-.2, -.38, 3.12, -.42, 3.9, 0, -1], [.2, .62, 3.0, .28, 3.82, .1, 1]], rest: [HIP_L, [.42, 1.16, 1.05, 1.62, 1.42, 1.3]], sing: [HIP_L, [.42, 1.16, 1.1, 1.0, 1.42, .45]] },
+  };
   function teen(g, m, ink, o = {}) {
     const t = o.t || 0, P = Math.PI, w = .05 * Math.sin(t * 5), c = ink; g.lineCap = g.lineJoin = 'round';
-    BACK[m.hair](g, c, m, w);
-    if (o.full || o.bust) {
-      const acc = '#1f1838';
-      // 細い手足は、太い線の上に色の線を重ねて描く
-      const limb = (pts, wide, color) => { const q = new Path2D(); q.moveTo(pts[0], pts[1]); q.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]); g.lineWidth = wide + .17; g.strokeStyle = INK; g.stroke(q); g.lineWidth = wide; g.strokeStyle = color; g.stroke(q); };
+    const pose = POSES[m.hair], body = o.full || o.bust, beat = Math.sin(t * 5), lean = body ? pose.lean + beat * .035 : 0, nod = body ? pose.tilt - beat * .03 : 0, dip = o.full ? Math.abs(beat) * .07 : 0;
+    // 腰を軸に上半身を傾け、首を軸に頭を傾ける
+    const upper = () => { g.translate(pose.hip || 0, 2.35 + dip); g.rotate(lean); g.translate(0, -2.35); }, head = () => { upper(); g.translate(0, .95); g.rotate(nod); g.translate(0, -.95); };
+    g.save(); if (body) head(); BACK[m.hair](g, c, m, w); g.restore();
+    if (body) {
+      const acc = '#1f1838', H = pose.hip || 0;
+      // 細い手足は、太い線の上に色の線を重ねて描く。ひじ・ひざで曲げる
+      const path = p => { const q = new Path2D(); q.moveTo(p[0], p[1]); q.quadraticCurveTo(p[2] * .82 + p[0] * .18, p[3] * .82 + p[1] * .18, p[2] * .9 + p[4] * .1, p[3] * .9 + p[5] * .1); q.lineTo(p[4], p[5]); return q; };
+      const limb = (p, wide, color) => { const q = path(p); g.lineWidth = wide + .17; g.strokeStyle = INK; g.stroke(q); g.lineWidth = wide; g.strokeStyle = color; g.stroke(q); };
       if (o.full) {
-        for (const [a, b] of [[-.2, -.32], [.2, .38]]) { limb([a, 2.3, a * 1.1, 3, b, 3.85], .2, m.skin); limb([b * .97, 3.55, b * .98, 3.65, b, 3.8], .22, '#fff'); const s = Math.sign(a); shape(g, `M${b - s * .17} 3.78L${b - s * .17} 4.16L${b + s * .5} 4.16C${b + s * .52} 3.95 ${b + s * .32} 3.92 ${b + s * .17} 3.74Z`, ink); shape(g, `M${b - s * .2} 4.14L${b + s * .54} 4.14L${b + s * .52} 4.28L${b - s * .2} 4.28Z`, '#fff', .06); }
-        shape(g, 'M-.44 2.05L-.5 2.82L-.06 2.82L0 2.5L.08 2.82L.52 2.82L.44 2.05Z', '#3b2f63');
+        for (const [a, kx, ky, x, y, turn, dir] of pose.legs) { const p = [a + H, 2.4 + dip, kx, ky + dip * .6, x, y], v = Math.hypot(x - kx, y - ky), ux = (x - kx) / v, uy = (y - ky) / v; limb(p, .22, m.skin); const sock = [x - ux * .36, y - uy * .36, x - ux * .2, y - uy * .2, x, y]; limb(sock, .23, '#fff');
+          g.save(); g.translate(x, y); g.rotate(turn); g.scale(dir, 1); shape(g, 'M-.19 -.1L-.2 .28L.52 .28C.54 .06 .32 .03 .18 -.14Z', ink); shape(g, 'M-.22 .26L.56 .26L.54 .4L-.22 .4Z', '#fff', .06); g.restore(); }
+        const [p, q] = pose.legs, leg = (z, s) => { const dx = z[1] - z[0] - H, dy = z[2] - 2.4, v = Math.hypot(dx, dy); return [z[0] + H + dx / v * .5, 2.4 + dip + dy / v * .5, -dy / v * .25, dx / v * .25]; }, a = leg(p), b = leg(q);
+        shape(g, `M${H - .45} ${2.02 + dip}L${a[0] + a[2]} ${a[1] + a[3]}L${a[0] - a[2]} ${a[1] - a[3]}L${H} ${2.55 + dip}L${b[0] + b[2]} ${b[1] + b[3]}L${b[0] - b[2]} ${b[1] - b[3]}L${H + .45} ${2.02 + dip}Z`, '#3b2f63');
       }
-      const L = [-.42, 1.18, -.86, 1.6, -.6, 2.14], R = o.sing ? [.42, 1.18, 1, 1.62, 1.08, .98] : [.42, 1.18, .84, 1.62, .72, 2.28];
-      for (const q of [L, R]) { ell(g, q[4] + (q === R && o.sing ? .02 : 0), q[5] + (q === R && o.sing ? -.2 : .14), .14, .15); paint(g, m.skin); limb(q, .27, m.top); }
-      shape(g, 'M-.4 .92C-.58 1.02 -.5 1.6 -.52 2.24C-.2 2.34 .2 2.34 .52 2.24C.5 1.6 .58 1.02 .4 .92Z', m.top); shape(g, 'M-.22 1.82C-.08 1.78 .08 1.78 .22 1.82L.3 2.12L-.3 2.12Z', m.top, .05);
+      g.save(); upper();
+      const wave = beat * .07, arms = (o.sing || o.happy ? pose.sing : pose.rest).map((q, n) => q.map((v, z) => z === 4 || z === 5 ? v + (q[5] < 1.2 ? (z === 5 ? wave : wave * .5 * (n ? 1 : -1)) : 0) : v)), front = [];
+      const arm = q => { const v = Math.hypot(q[4] - q[2], q[5] - q[3]), ux = (q[4] - q[2]) / v, uy = (q[5] - q[3]) / v; limb(q, .27, m.top); ell(g, q[4] + ux * .16, q[5] + uy * .16, .145, .145); paint(g, m.skin); if (q[6] === 'peace' || q[6] === 'point') { for (const z of q[6] === 'peace' ? [-.28, .28] : [0]) { const a = Math.atan2(uy, ux) + z; limb([q[4] + ux * .2, q[5] + uy * .2, q[4] + ux * .2 + Math.cos(a) * .1, q[5] + uy * .2 + Math.sin(a) * .1, q[4] + ux * .2 + Math.cos(a) * .24, q[5] + uy * .2 + Math.sin(a) * .24], .07, m.skin); } }
+        if (q[6] === 'mic') { g.save(); g.translate(q[4] + ux * .16, q[5] + uy * .16); g.rotate(-.45); g.beginPath(); g.roundRect(-.07, -.3, .14, .6, .05); paint(g, '#4b3f70', .05); ell(g, 0, -.38, .16, .17); paint(g, '#dfe4f2', .06); g.restore(); } };
+      for (const q of arms) { if (q[6] === 'mic' || q[7]) front.push(q); else arm(q); }
+      shape(g, 'M-.4 .92C-.58 1.02 -.5 1.6 -.5 2.24C-.2 2.34 .2 2.34 .5 2.24C.5 1.6 .58 1.02 .4 .92Z', m.top); shape(g, 'M-.22 1.82C-.08 1.78 .08 1.78 .22 1.82L.3 2.12L-.3 2.12Z', m.top, .05);
       shape(g, 'M-.42 .88C-.26 1.28 .26 1.28 .42 .88C.26 1 -.26 1 -.42 .88Z', acc, .06); g.beginPath(); g.moveTo(-.12, 1.16); g.lineTo(-.14, 1.56); g.moveTo(.12, 1.16); g.lineTo(.14, 1.48); g.lineWidth = .055; g.strokeStyle = acc; g.stroke();
+      front.forEach(arm); g.restore();
     }
+    g.save(); if (body) head();
     // 顔：耳 → 輪郭 → 影 → 目 → 鼻と口 → 前髪
     const mix = m.shade || 'rgba(150,40,80,.22)', E = m.e || [.04, 0, 0];
     for (const s of [-1, 1]) { ell(g, s * .83, .22, .12, .2, s * .15); paint(g, m.skin, .06); }
@@ -89,7 +113,7 @@ globalThis.SJ = globalThis.SJ || {};
     const B = new Path2D(BANGS[m.hair]); g.fillStyle = c; g.fill(B); g.save(); g.clip(B); g.fillStyle = 'rgba(43,18,72,.2)'; g.fill(new Path2D('M-1.2 -.28C-.5 -.62 .5 -.62 1.2 -.28L1.2 1L-1.2 1Z'));
     if (!/beanie|cap/.test(m.hair)) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fill(new Path2D('M-.74 -.66C-.5 -.95 -.1 -1.06 .3 -1C.1 -.98 .02 -.9 -.02 -.86L-.1 -.95L-.2 -.8L-.28 -.9L-.42 -.7L-.48 -.8Z')); }
     g.lineWidth = .04; g.strokeStyle = INK; for (const d of STRANDS[m.hair] || []) g.stroke(new Path2D(d)); g.restore(); g.lineWidth = .075; g.strokeStyle = INK; g.stroke(B);
-    HAT[m.hair]?.(g, c, m);
+    HAT[m.hair]?.(g, c, m); o.over?.(); g.restore();
   }
   const STRANDS = {
     note: ['M.3 -1.15C.5 -.95 .5 -.7 .42 -.45', 'M-.1 -.85C-.15 -.6 -.25 -.42 -.32 -.3', 'M.75 -.9C.88 -.6 .86 -.4 .8 -.22'],
@@ -97,13 +121,18 @@ globalThis.SJ = globalThis.SJ || {};
     pony: ['M.4 -1.05C.35 -.85 .28 -.72 .2 -.62', 'M0 -1C-.1 -.7 -.35 -.4 -.6 -.25'], beanie: ['M.3 -.7L.36 -.3', 'M-.15 -.7L-.12 -.3', 'M-.6 -.6L-.6 -.25'],
     twin: ['M.35 -.85L.4 -.4', 'M0 -.9L0 -.42', 'M-.35 -.85L-.4 -.4'], cap: ['M.1 -.45L.15 -.16', 'M-.5 -.45L-.55 0'], crown: ['M.3 -1C.5 -.7 .75 -.4 .85 -.1', 'M-.25 -1C-.45 -.7 -.7 -.4 -.82 -.1'], afro: [],
   };
+  // 着せ替えの小物
+  const EXTRA = {
+    round: g => { for (const s of [-1, 1]) { ell(g, s * .385, .15, .36, .34); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill(); g.lineWidth = .075; g.strokeStyle = INK; g.stroke(); } g.beginPath(); g.moveTo(-.05, .1); g.quadraticCurveTo(0, .05, .05, .1); g.stroke(); },
+    shade: g => { shape(g, 'M-.8 -.06L.8 -.06L.74 .3C.66 .48 .2 .48 .1 .12L-.1 .12C-.2 .48 -.66 .48 -.74 .3Z', INK, .05); g.fillStyle = 'rgba(255,255,255,.45)'; g.fill(new Path2D('M-.62 .03L-.44 .03L-.58 .28L-.68 .2ZM.2 .03L.38 .03L.3 .24L.2 .16Z')); },
+    star: g => { g.save(); g.translate(.52, .56); g.rotate(.2); shape(g, 'M0 -.2L.06 -.06L.2 -.05L.09 .04L.13 .18L0 .1L-.13 .18L-.09 .04L-.2 -.05L-.06 -.06Z', '#ffd000', .035); g.restore(); },
+  };
   const HERO = { hair: 'note', e: [.06, 0, .03], skin: '#ffd9bd', eye: '#12b8e0', top: '#6a4bff', tip: '#12e0e6' };
   function monster(g, i, x, y, r, o = {}) { const t = o.t || 0, k = r * .325, // r は全身の高さの半分
        b = Math.sin(t * 4) * .02; g.save(); g.translate(x, y - r * .4); g.rotate(o.sing ? Math.sin(t * 6) * .04 : 0); g.scale(k * .94 * (1 - b), k * (1 + b)); teen(g, MON[i % 8], INKS[i % 8][1], { ...o, t, full: true }); g.restore(); }
   // 主人公ソル：音符の旗の形に髪を立て、ヘッドホンをつけた子。r は頭の大きさ
   function hero(g, x, y, r, o = {}) {
-    const t = o.t || 0; g.save(); g.translate(x, y); g.rotate(SJ.clamp(o.tilt || 0, -.5, .5)); g.scale(r, r); teen(g, HERO, o.fever ? `hsl(${t * 300 % 360} 95% 60%)` : o.ink || '#ff2d9b', { ...o, t });
-    g.beginPath(); g.ellipse(0, -.1, 1.0, 1.16, 0, Math.PI * 1.03, Math.PI * 1.97); g.lineWidth = .27; g.strokeStyle = INK; g.stroke(); g.lineWidth = .12; g.strokeStyle = '#e6ff2e'; g.stroke(); for (const s of [-1, 1]) { g.beginPath(); g.roundRect(s * .98 - .17, -.2, .34, .62, .14); paint(g, '#e6ff2e', .09); g.beginPath(); g.roundRect(s * .98 - .06, -.06, .12, .34, .06); g.fillStyle = INK; g.fill(); } g.restore();
+    const t = o.t || 0; g.save(); g.translate(x, y); g.rotate(SJ.clamp(o.tilt || 0, -.5, .5)); g.scale(r, r); const k = SJ.look || {}, ph = k.phones || '#e6ff2e'; teen(g, k.top ? { ...HERO, top: k.top } : HERO, o.fever ? `hsl(${t * 300 % 360} 95% 60%)` : k.hair || '#ff2d9b', { ...o, t, over: () => { EXTRA[k.extra]?.(g); g.beginPath(); g.ellipse(0, -.1, 1.0, 1.16, 0, Math.PI * 1.03, Math.PI * 1.97); g.lineWidth = .27; g.strokeStyle = INK; g.stroke(); g.lineWidth = .12; g.strokeStyle = ph; g.stroke(); for (const s of [-1, 1]) { g.beginPath(); g.roundRect(s * .98 - .17, -.2, .34, .62, .14); paint(g, ph, .09); g.beginPath(); g.roundRect(s * .98 - .06, -.06, .12, .34, .06); g.fillStyle = INK; g.fill(); } } }); g.restore();
   }
 
   // ---- 会場の色 [自分の色, パートナーの色] と、音に合わせて光るLEDの壁
@@ -116,6 +145,10 @@ globalThis.SJ = globalThis.SJ || {};
   const page = () => { const q = document.documentElement.style; q.setProperty('--page', svg(160, 160, '#dcff3a', '<path fill="#d0f524" d="M0 160L160 0H80L0 80ZM160 160V80L80 160Z"/>')); q.setProperty('--head', svg(728, 78, WALL, `<g opacity=".38">${rects(bars(728, 66, '#ff2d9b', '#12e0e6', 2, 14))}</g>`)); };
 
   // 画面に置いた <canvas data-mon="0"> などを1枚絵で描く
-  function paintAll(root) { root.querySelectorAll('canvas[data-mon],canvas[data-hero]').forEach(c => { const w = c.clientWidth || 64, h = c.clientHeight || 64, k = Math.min(2, devicePixelRatio || 1); c.width = w * k; c.height = h * k; const g = c.getContext('2d'); g.scale(k, k); if (c.dataset.hero !== undefined) hero(g, w * .5, h * (h > 80 ? .345 : .62), h * (h > 80 ? .148 : .27), { full: h > 80, t: 1, sing: c.dataset.sing === '1', happy: c.dataset.happy === '1' }); else { monster(g, +c.dataset.mon, w / 2, h * .5, h * .48, { t: 1, ko: c.dataset.ko === '1', sing: c.dataset.sing === '1' }); if (c.dataset.lock === '1') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#5b4a78'; g.fillRect(0, 0, w, h); } } }); }
+  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function paintOne(c, t = 1) { const w = c.clientWidth || 64, h = c.clientHeight || 64, k = Math.min(2, devicePixelRatio || 1); c.width = w * k; c.height = h * k; const g = c.getContext('2d'), d = c.dataset, o = { t, sing: d.sing === '1', happy: d.happy === '1' }; g.scale(k, k);
+    if (d.hero !== undefined) hero(g, w * .5, h * (h > 80 ? .345 : .62), h * (h > 80 ? .142 : .27), { ...o, full: h > 80 }); else { monster(g, +d.mon, w / 2, h * .5, h * .46, { t, sing: o.sing }); if (d.lock === '1') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#5b4a78'; g.fillRect(0, 0, w, h); } } }
+  function paintAll(root) { const all = [...root.querySelectorAll('canvas[data-mon],canvas[data-hero]')]; all.forEach(c => paintOne(c)); const live = still ? [] : all.filter(c => c.closest('.intro,.banner,.duel')); if (!live.length) return;
+    const tick = () => { if (!live[0].isConnected) return; if (!document.hidden) live.forEach((c, i) => paintOne(c, performance.now() / 1000 + i * .35)); setTimeout(tick, 50); }; tick(); }
   Object.assign(SJ, { INKS, WALL, bars, wall, page, MON, monster, hero, paintAll, INK });
 })();
