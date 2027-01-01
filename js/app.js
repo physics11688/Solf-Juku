@@ -59,9 +59,9 @@ globalThis.SJ = globalThis.SJ || {};
   const MODE_GAME = { echo: 'パートナーが全部歌ってくれる', tonic: 'パートナーが歌うのは、各フレーズの最初の音だけ', cold: '楽譜だけを見て歌う' };
   function deskEar() { $('#desk').innerHTML = `${drills()}<p class="lead">主音のあとに鳴る音を、自分の楽器の楽譜の音名で答えます。マイクは使いません。</p>${lessonList('ear-')}`; }
   function deskQuiz() {
-    $('#desk').innerHTML = `${drills()}<p class="lead">「実音B♭ください」と言われて、すぐ自分の音が出せますか。楽譜の音と実音を行き来する10問です。</p>
+    $('#desk').innerHTML = `${drills()}<p class="lead">「実音B♭（ベー）ください」と言われて、すぐ自分の音が出せますか。楽譜の音と実音を行き来する10問です。</p>
       <button class="go" data-quiz="1">10問始める</button><div class="sub center">自己ベスト ${bestMark('quiz')}</div>
-      <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => `<td>${SJ.concertName(60 + n - inst().shift)}</td>`).join('')}</tr></table>`;
+      <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => SJ.concertName(60 + n - inst().shift)).map(n => `<td>${n}<small>${SJ.concertRead(n)}</small></td>`).join('')}</tr></table>`;
   }
 
   function deskGerman() {
@@ -164,7 +164,7 @@ globalThis.SJ = globalThis.SJ || {};
     for (let k = 0; k < 10; k++) {
       const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, H: 185, s: 12 }), B = draw(q.hide);
       frame(`${scoreBar(r, k, 10)}${duel(r)}<div class="board small"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>
-        <div class="timer"><i></i></div><p id="say" class="say">${q.ask}</p><div class="opts four">${shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b></button>`).join('')}</div><p class="combo" id="combo"></p>`, 'play'); SJ.paintAll(app());
+        <div class="timer"><i></i></div><p id="say" class="say">${q.ask}</p><div class="opts four">${shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b>${SJ.concertRead(v) ? `<small>${SJ.concertRead(v)}</small>` : ''}</button>`).join('')}</div><p class="combo" id="combo"></p>`, 'play'); SJ.paintAll(app());
       r.answer = q.right; let pick = null; const t = performance.now(); document.querySelectorAll('.opts button').forEach(b => b.onclick = () => pick ??= b);
       while (!pick) await sleep(50, r); $('.timer').classList.add('stop'); const ok = pick.dataset.v === q.right, sec = (performance.now() - t) / 1000; pick.classList.add(ok ? 'ok' : 'ng'); document.querySelector(`.opts [data-v="${q.right}"]`).classList.add('ok');
       $('#q').innerHTML = draw(false).inner; await settle(r, { grade: ok ? sec < 5 ? SJ.GRADES[0] : sec < 10 ? SJ.GRADES[1] : SJ.GRADES[2] : SJ.MISS, label: q.label });
@@ -174,9 +174,9 @@ globalThis.SJ = globalThis.SJ || {};
   }); return go; };
   const quiz = quizzes('quiz', '移調クイズ', 1, mine => { const others = SJ.INSTRUMENTS.filter(i => SJ.mod(i.shift, 12)); let prev = ''; return k => {
     let i, toConcert, m, id; do { i = SJ.mod(mine.shift, 12) && Math.random() < .8 ? mine : others[Math.random() * others.length | 0]; toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = i.id + toConcert + SJ.mod(m, 12); } while (id === prev || (k < 5 && SJ.spell(m, i.fifths).alter && Math.random() < .8)); prev = id;
-    const W = x => SJ.solfa(SJ.spell(x, -1)), C = x => SJ.concertName(x), name = x => toConcert ? C(x - i.shift) : W(x), right = name(m), wrong = [];
+    const W = x => SJ.solfa(SJ.spell(x, -1)), C = x => SJ.concertName(x), CR = x => `${C(x)}（${SJ.concertRead(C(x))}）`, name = x => toConcert ? C(x - i.shift) : W(x), right = name(m), wrong = [];
     for (const d of shuffle([i.shift, -i.shift, 1, -1, 2, -2, 5, 7, 3, -3])) { const v = name(m + d); if (v !== right && !wrong.includes(v) && wrong.length < 3) wrong.push(v); }
-    return { ins: i, n: SJ.spell(m, -1), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : '実音', ask: `${i.name}の${toConcert ? `楽譜の「${W(m)}」。実音は？` : `人へ「実音${C(m - i.shift)}ください」。楽譜ではどの音？`}`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${C(m - i.shift)}`, concert: m - i.shift };
+    return { ins: i, n: SJ.spell(m, -1), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : `${SJ.concertRead(C(m - i.shift))}（実音）`, ask: `${i.name}の${toConcert ? `楽譜の「${W(m)}」。実音は？` : `人へ「実音${CR(m - i.shift)}ください」。楽譜ではどの音？`}`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${CR(m - i.shift)}`, concert: m - i.shift };
   }; });
   const german = quizzes('german', 'ドイツ音名クイズ', 4, i => {
     const EASY = ['C', 'D', 'F', 'G', 'A', 'B♭'], all = SJ.germanFor(i), easy = shuffle(all.filter(n => EASY.includes(n.name))).slice(0, 3), list = [...easy, ...shuffle(all.filter(n => !EASY.includes(n.name))).slice(0, 7)]; while (list.length < 10) list.push(all.find(n => !list.includes(n)));
