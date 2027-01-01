@@ -51,8 +51,8 @@ globalThis.SJ = globalThis.SJ || {};
   const earsPick = () => `<div class="seg" role="radiogroup" aria-label="音の聴きかた">${[[1, 'イヤホン'], [0, 'スピーカー']].map(([v, t]) => `<button role="radio" aria-checked="${!!st.ears === !!v}" data-ears="${v}">${t}</button>`).join('')}</div><p class="sub" id="earsNote">${EARS[+!!st.ears]}</p>`;
   const EARS = ['自分の番だけ伴奏が小さくなります。マイクに向かって、はっきり歌いましょう。', '伴奏がずっと鳴ります。有線だと音のずれが少なくなります。'];
   function stageCard(id) {
-    const l = SJ.LIVES[id - 1], m = SJ.MON[id - 1], f = SJ.transposeKey(l.fifths, inst().shift);
-    frame(`<div class="intro" style="--a:${m.sky[0]};--b:${m.sky[1]}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center">楽譜は${keyName(f)}です。</p>
+    const l = SJ.LIVES[id - 1], f = SJ.transposeKey(l.fifths, inst().shift);
+    frame(`<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center">楽譜は${keyName(f)}です。</p>
       ${modes(MODE_GAME)}${earsPick()}<button class="go" data-live="${id}">ライブを始める</button><div class="row"><button data-go="home">地図へ</button></div>
       <p class="sub how">高い声で上、低い声で下に動きます。音符が自分のところに来たら、その高さで声を伸ばします。</p></div>`, 'stage'); SJ.paintAll(app());
   }
@@ -64,10 +64,11 @@ globalThis.SJ = globalThis.SJ || {};
       <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => `<td>${SJ.concertName(60 + n - inst().shift)}</td>`).join('')}</tr></table>`;
   }
 
+  const gread = n => /^[BH]$/.test(n.name) ? `${n.read}＝${SJ.concertName(n.concert)}` : n.read; // BとHは英語音名と食い違うので、どの音かも示す
   function deskGerman() {
-    $('#desk').innerHTML = `${drills()}<p class="lead">合奏で「Fis」「Es」と言われたとき、自分の楽譜のドレミに置き換える10問です。</p>
+    $('#desk').innerHTML = `${drills()}<p class="lead">合奏で「Fis」「Es」と言われたとき、自分の楽譜のドレミに置き換える10問です。ドイツ音名のBはシ♭、Hはシ♮です。</p>
       <button class="go" data-german="1">10問始める</button><div class="sub center">自己ベスト ${bestMark('german')}</div>
-      <h2>${inst().name}の早見表</h2><div class="names">${SJ.germanFor(inst()).map(n => `<div><b>${n.name}</b><small>${n.read}</small><em>${SJ.solfa(n)}</em></div>`).join('')}</div>`;
+      <h2>${inst().name}の早見表</h2><div class="names">${SJ.germanFor(inst()).map(n => `<div><b>${n.name}</b><small>${gread(n)}</small><em>${SJ.solfa(n)}</em></div>`).join('')}</div>`;
   }
 
   // ---------- 楽器と声の設定
@@ -130,7 +131,7 @@ globalThis.SJ = globalThis.SJ || {};
     if (x.grade.id === 'hana') st.hana++; save(); const s = $('#stamp'); if (s) s.innerHTML = stamp(x.grade.id); if ($('#combo')) $('#combo').textContent = r.combo >= 2 ? r.combo + '連続' : ''; A.sfx(x.grade.id); duelHit(r, x.grade);
   }
   // 聴音・クイズのステージ：正解するほど会場が盛り上がる
-  const duel = r => { const m = SJ.MON[r.mon]; return `<div class="duel" style="--a:${m.sky[0]};--b:${m.sky[1]};--h:${m.hill}"><canvas id="dh" data-hero></canvas><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(${r.heat})"></em></i></div><canvas id="dm" data-mon="${r.mon}" data-sing="1"></canvas></div>`; };
+  const duel = r => `<div class="duel" style="${SJ.wall(r.mon)}"><canvas id="dh" data-hero></canvas><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(${r.heat})"></em></i></div><canvas id="dm" data-mon="${r.mon}" data-sing="1"></canvas></div>`;
   const startDuel = (r, mon) => Object.assign(r, { mon, heat: 0 });
   function duelHit(r, grade) {
     if (r.mon === undefined || !$('.duel')) return; const ok = grade.points > 0; r.heat = Math.min(1, r.heat + grade.points / 8500); $('#heat').style.transform = `scaleX(${r.heat})`; $('#dh').classList.add(ok ? 'hop' : 'oops'); if (ok) $('#dm').classList.add('hop');
@@ -184,7 +185,7 @@ globalThis.SJ = globalThis.SJ || {};
       // 誤答：移調を忘れた音、逆向きに移調した音、半音違い、隣の音名
       const near = shuffle([-1, 1].flatMap(c => [sp(n.midi + c), sp(n.midi + 2 * c), sp(n.midi + 3 * c)]));
       for (const x of [sp(n.concert), sp(n.concert - i.shift), ...near]) if (wrong.length < 3 && !used.includes(pc(x.midi)) && !wrong.includes(SJ.solfa(x))) { wrong.push(SJ.solfa(x)); used.push(pc(x.midi)); }
-      const t = SJ.twin(n); return { ins: i, n, hide: true, head: n.name, sub: n.read, ask: `実音「${n.name}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
+      const t = SJ.twin(n); return { ins: i, n, hide: true, head: n.name, sub: gread(n), ask: `実音「${n.name}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
   });
 
   // ---------- 成績表
@@ -197,7 +198,7 @@ globalThis.SJ = globalThis.SJ || {};
     run = null; const game = o.win !== undefined, max = (o.total || r.log.length) * 1000, rate = max ? r.points / max : 0, rk = SJ.rank(rate), old = st.best[o.key], better = (!game || o.win) && (!old || rate > old.rate); if (better) st.best[o.key] = { rank: rk, rate };
     const star = rate >= .9 ? 3 : rate >= .75 ? 2 : 1, good = game ? o.win : rate >= .65, opened = game && o.win && o.live && !st.clear[o.live.id]; if (o.live && o.win) st.clear[o.live.id] = Math.max(star, st.clear[o.live.id] || 0); save();
     const next = o.live ? SJ.LIVES[o.live.id] : o.lesson && SJ.LESSONS.find(l => l.id === o.lesson.id + 1), hasC = r.log.some(x => x.cents !== undefined && x.cents !== null);
-    frame(`${game ? `<div class="banner ${o.win ? 'win' : 'lose'}">${o.win ? '<div class="confetti">' + Array.from({ length: 24 }, (_, i) => `<i style="--x:${i * 4.2}%;--d:${(i * 7 % 10) / 8}s;--c:${['#ff5f9e', '#ffe347', '#3fe0bd', '#58c8ff'][i % 4]}"></i>`).join('') + '</div>' : ''}<h1>${o.win ? 'ライブ大成功！' : 'あと一歩'}</h1><div><canvas data-hero data-happy="${o.win ? 1 : 0}"></canvas><canvas data-mon="${o.mon}" data-sing="${o.win ? 1 : 0}"></canvas></div>${o.win ? stars(star) : '<p>盛り上がりが半分に届きませんでした。</p>'}</div>` : '<header class="top"><h1>成績表</h1></header>'}<div class="card report"><p class="sub">${esc(o.title)}</p><div class="rk r${rk}"><b>${rk}</b></div><p class="pts">${r.points.toLocaleString()}<small> / ${max.toLocaleString()}点${old && better ? '　自己ベスト' : ''}</small></p>
+    frame(`${game ? `<div class="banner ${o.win ? 'win' : 'lose'}"${o.win ? ` style="${SJ.wall(o.mon)}"` : ''}>${o.win ? '<div class="confetti">' + Array.from({ length: 24 }, (_, i) => `<i style="--x:${i * 4.2}%;--d:${(i * 7 % 10) / 8}s;--c:${[...SJ.INKS[o.mon], '#fff', SJ.INKS[o.mon][0]][i % 4]}"></i>`).join('') + '</div>' : ''}<h1>${o.win ? 'ライブ大成功！' : 'あと一歩'}</h1><div><canvas data-hero data-happy="${o.win ? 1 : 0}"></canvas><canvas data-mon="${o.mon}" data-sing="${o.win ? 1 : 0}"></canvas></div>${o.win ? stars(star) : '<p>盛り上がりが半分に届きませんでした。</p>'}</div>` : '<header class="top"><h1>成績表</h1></header>'}<div class="card report"><p class="sub">${esc(o.title)}</p><div class="rk r${rk}"><b>${rk}</b></div><p class="pts">${r.points.toLocaleString()}<small> / ${max.toLocaleString()}点${old && better ? '　自己ベスト' : ''}</small></p>
       <p class="sub">PERFECT ${r.log.filter(x => x.grade.id === 'hana').length}　最大${r.maxCombo || 0}コンボ</p>${opened && next ? `<p class="new">新しい会場「${next.venue}」に進めます</p>` : ''}
       ${hasC ? `<div class="chart" aria-label="音ごとのずれ">${r.log.map(x => `<div><i class="${x.grade.id}" style="--y:${x.cents === null || x.cents === undefined ? 0 : SJ.clamp(x.cents, -50, 50)}">${x.cents === null || x.cents === undefined ? '×' : ''}</i><span>${esc(x.label)}</span></div>`).join('')}</div><p class="sub">点が中央の線より上なら高め、下なら低め。上下の端は50セントです。</p>` : `<div class="marks">${r.log.map(x => `<span class="${x.grade.id}">${esc(x.label)}</span>`).join('')}</div>`}
       <p class="lead">${advice(r.log)}</p>${o.note ? `<p class="sub">${o.note}</p>` : ''}
@@ -210,5 +211,5 @@ globalThis.SJ = globalThis.SJ || {};
     else if (d.mode) { st.mode = d.mode; save(); if (subject === 'lesson') { deskLesson(); return; } document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#modeNote').textContent = MODE_GAME[d.mode]; } else if (d.voice) { st.voice = d.voice; save(); document.querySelectorAll('[data-voice]').forEach(x => x.setAttribute('aria-checked', x === b)); }
     else if (d.lesson) (subject === 'ear' ? ear : sing)(SJ.LESSONS[d.lesson - 1]); else if (d.quiz) quiz(); else if (d.german) german(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && run) { end(); A.micOff(); if (run === null && app().classList.contains('play')) { home(); toast('画面を離れたので、練習を止めました。'); } } });
-  Object.assign(SJ, { boot: () => { A.a4 = st.a4; home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, inst, fifths, settle, result, tell, stamp, keyName, get st() { return st; }, get run() { return run; } } });
+  Object.assign(SJ, { boot: () => { A.a4 = st.a4; SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, inst, fifths, settle, result, tell, stamp, keyName, get st() { return st; }, get run() { return run; } } });
 })();

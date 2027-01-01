@@ -21,7 +21,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   const show = U.guard(async o => {
     const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'PERFECT').catch(() => {});
-    Object.assign(r, { log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, M = SJ.MON[o.mon], full = o.notes.length * 1000;
+    Object.assign(r, { log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, full = o.notes.length * 1000;
     U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
       <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
       <div class="stats"><span>コンボ <b id="cb">0</b></span><span>スコア <b id="sc">0</b></span></div></div>`, 'play fight');
@@ -34,22 +34,28 @@ globalThis.SJ = globalThis.SJ || {};
     for (const c of o.cues) A.tone(c.midi, zero + c.b0 * u, (c.b1 - c.b0) * u * .86, song ? .62 : .5);
     // ---- 画面の座標
     const s = SJ.clamp(H / 24, 13, 19), base = H * .5 + 2 * s, low = o.clef === 'bass' ? 18 : 30, yOf = d => base - (d - low) * s / 2, headW = s * (4.2 + Math.abs(o.fifths)), hx = headW + s * 2.6, mx = W - s * 3.6, ppb = (mx - hx) / LEAD;
+    // 白い帯は、調号と加線の音がはみ出さない高さにする
+    const ds = o.notes.map(n => n.d), bandTop = Math.min(base - 6.3 * s, yOf(Math.max(...ds)) - s * 1.3), bandEnd = Math.max(base + 2.3 * s, yOf(Math.min(...ds)) + s * 2.5);
     const ks = SJ.keyAlters(o.fifths), glyph = {}; for (const k in SJ.GLYPHS) glyph[k] = new Path2D(SJ.GLYPHS[k]);
     const put = (k, x, y, c, z = s) => { g.save(); g.translate(x, y); g.scale(z / 360, -z / 360); g.fillStyle = c; g.fill(glyph[k]); g.restore(); };
     const SH = [38, 35, 39, 36, 33, 37, 34], FL = [34, 37, 33, 36, 32, 35, 31];
-    const frames = [], fx = [], trail = [], clouds = Array.from({ length: 5 }, (_, i) => ({ x: W * i / 4, y: H * (.08 + .05 * (i * 7 % 4)), z: .6 + (i * 3 % 5) / 7 }));
+    const frames = [], fx = [], trail = [];
     const S = { y: yOf(o.notes[0].d), tilt: 0, oops: 0, joy: 0, msg: null, heat: 0 }, boom = (x, y, c, n = 12) => { for (let i = 0; i < n; i++) { const a = Math.random() * T, v = 60 + Math.random() * 190; fx.push({ k: 'bit', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, c, life: .6, r: 3 + Math.random() * 4 }); } };
-    const crowd = Array.from({ length: Math.ceil(W / 26) }, (_, i) => ({ x: i * 26 + 10, p: (i * 37 % 10) / 10 * T, r: 12 + i * 13 % 5, c: ['#ff5f9e', '#ffe347', '#3fe0bd', '#58c8ff'][i * 7 % 4] }));
-    const WORD = { hana: ['PERFECT', '#ef3d5b'], double: ['GREAT', '#ff8a00'], maru: ['GOOD', '#1d8fd6'], miss: ['MISS', '#6b5a80'] };
+    // 会場のLEDの壁。盛り上がるほど高く光り、音が合うと着地点から光の輪が広がる。
+    const [INK1, INK2] = SJ.INKS[o.mon], waves = [], CW = 20, CH = 12, cols = Math.ceil(W / CW), rowsN = Math.ceil((H - 40) / CH);
+    const led = (t, beat, call) => { const hit = 1 - SJ.mod(beat, 1); for (let i = 0; i < cols; i++) { const top = (.14 + .72 * S.heat + (call ? .1 : 0)) * (.5 + .3 * Math.abs(Math.sin(i * .9 + t * 2.3)) + .2 * Math.abs(Math.cos(i * 1.7 - t * 1.6))) * (.78 + .22 * hit) * rowsN;
+      for (let k = 0; k < rowsN; k++) { const x = i * CW + 2, y = H - 40 - (k + 1) * CH; let on = k < top; for (const w of waves) if (Math.abs(Math.hypot(x - w.x, y - w.y) - w.r) < 16) on = 2; g.fillStyle = on === 2 ? '#fff' : on ? (k > top * .6 ? INK2 : INK1) : 'rgba(255,255,255,.05)'; g.globalAlpha = on === 2 ? .8 : on ? .8 : 1; g.fillRect(x, y, CW - 4, CH - 3); } } g.globalAlpha = 1; };
+    const crowd = Array.from({ length: Math.ceil(W / 26) }, (_, i) => ({ x: i * 26 + 10, p: (i * 37 % 10) / 10 * T, r: 12 + i * 13 % 5, c: [INK1, INK2, '#fff'][i * 7 % 3] }));
+    const WORD = { hana: ['PERFECT', '#e6ff2e'], double: ['GREAT', '#37ecf0'], maru: ['GOOD', '#ffffff'], miss: ['MISS', '#a79bbd'] };
     function judge(n) {
       const q = SJ.scorePerformance([{ type: 'note', concert: n.concert, t0: n.b0 * u, t1: n.b1 * u }], frames, { onset: .35, onsetMax: .3 })[0], ok = q.grade.points > 0, x = n.b0 * u; n.done = true; n.ok = ok;
       r.log.push({ grade: q.grade, cents: q.cents, label: n.label }); r.points += q.grade.points; r.combo = ok ? r.combo + 1 : 0; r.maxCombo = Math.max(r.maxCombo, r.combo); U.remember(n.midi, q.cents !== null && ok ? q.cents : null); if (q.grade.id === 'hana') U.st.hana++;
       for (const f of fx) if (f.k === 'word') f.life = Math.min(f.life, .12);
       const y = yOf(n.d), [w, c] = WORD[q.grade.id]; fx.push({ k: 'word', x: hx + s, y: Math.max(40, y - s * 3), text: w, c, life: .9, z: q.grade.id === 'hana' ? 30 : 24 });
-      if (ok) { S.joy = .5; fx.push({ k: 'shot', x0: hx, y0: y, to: 40 + Math.random() * (W - 80), life: .45, full: .45, c, big: q.grade.id === 'hana' }); boom(hx + s, y, c, q.grade.id === 'hana' ? 16 : 8); if (r.combo === 8) S.msg = { t: 1.4, text: '最高潮！' }; }
+      if (ok) { S.joy = .5; fx.push({ k: 'shot', x0: hx, y0: y, to: W * (.08 + .84 * Math.random()), ty: H - 46, life: .42, full: .42, c: INK1, z: s * { hana: 2.2, double: 1.8, maru: 1.4 }[q.grade.id] }); boom(hx + s, y, INK1, q.grade.id === 'hana' ? 16 : 8); if (r.combo === 8) S.msg = { t: 1.4, text: '最高潮！' }; }
       else { S.oops = .5; $('#say').textContent = q.cents === null ? `${n.label}：声を検出できませんでした` : `${n.label}：${Math.abs(q.cents) >= 75 ? `半音${Math.round(Math.abs(q.cents) / 100)}つ分` : '少し'}${q.cents > 0 ? '高かった' : '低かった'}`; }
       const before = S.heat; S.heat = Math.min(1, r.points / full / HEAT); $('#heat').style.transform = `scaleX(${S.heat})`; if (before < .5 && S.heat >= .5) S.msg = { t: 1.6, text: 'クリアライン到達' };
-      const same = o.notes.filter(z => z.phrase === n.phrase); if (same.length > 1 && same.at(-1) === n && same.every(z => z.ok)) fx.push({ k: 'word', x: mx - s, y: H * .2, text: 'フレーズ完成', c: '#ff5f9e', life: 1.1, z: 22 });
+      const same = o.notes.filter(z => z.phrase === n.phrase); if (same.length > 1 && same.at(-1) === n && same.every(z => z.ok)) fx.push({ k: 'word', x: mx - s, y: H * .2, text: 'フレーズ完成', c: '#fff', life: 1.1, z: 22 });
       $('#cb').textContent = r.combo; $('#sc').textContent = r.points.toLocaleString(); U.save();
     }
     const bendY = c => Math.sign(c) * (Math.abs(c) <= 50 ? Math.abs(c) / 50 * s * .8 : s * .8 + (Math.min(700, Math.abs(c)) - 50) / 100 * s * .5);
@@ -62,38 +68,37 @@ globalThis.SJ = globalThis.SJ || {};
       const cur = o.notes.find(n => beat >= n.b0 && beat < n.b1), ref = cur || o.notes.find(n => !n.done) || o.notes.at(-1), call = o.cues.some(c => beat >= c.b0 && beat < c.b1); r.target = cur ? cur.concert : null;
       // 声の高さ → 主人公の高さ。仲間の番に鳴っている音には反応させない。
       let c = null; if (L.midi !== null && (cur || !call || ears)) c = SJ.centsFrom(ref.concert, L.midi); const goal = c === null ? (cur ? S.y + 26 * dt * 3 : yOf(ref.d) + Math.sin(t * 3) * 4) : yOf(ref.d) - bendY(c), py = S.y; S.y += (SJ.clamp(goal, s * 2, H - s * 2) - S.y) * Math.min(1, dt * (c === null ? 3 : 20)); S.tilt += ((S.y - py) * .05 - S.tilt) * .2;
-      const inTune = cur && c !== null && Math.abs(c) <= 50; if (cur) { cur.seen = (cur.seen || 0) + dt; if (inTune) { cur.lit = (cur.lit || 0) + dt; if (Math.random() < .35) fx.push({ k: 'bit', x: hx + s, y: S.y, vx: 60 + Math.random() * 90, vy: (Math.random() - .5) * 120, c: '#ffe347', life: .35, r: 3 }); } }
+      const inTune = cur && c !== null && Math.abs(c) <= 50; if (cur) { cur.seen = (cur.seen || 0) + dt; if (inTune) { cur.lit = (cur.lit || 0) + dt; if (Math.random() < .35) fx.push({ k: 'bit', x: hx + s, y: S.y, vx: 60 + Math.random() * 90, vy: (Math.random() - .5) * 120, c: INK1, life: .35, r: 3 }); } }
       trail.unshift({ y: S.y, on: c !== null }); if (trail.length > 26) trail.pop(); for (const k of ['oops', 'joy']) S[k] = Math.max(0, S[k] - dt); if (S.msg && (S.msg.t -= dt) <= 0) S.msg = null;
       const fever = r.combo >= 8;
       // ---- 背景
       g.save();
-      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, M.sky[0]); sky.addColorStop(1, M.sky[1]); g.fillStyle = sky; g.fillRect(-10, -10, W + 20, H + 20);
-      if (fever) { g.save(); g.translate(hx, H * .5); for (let i = 0; i < 12; i++) { g.rotate(T / 12); g.fillStyle = `hsla(${(i * 30 + t * 120) % 360} 95% 70% / .35)`; g.beginPath(); g.moveTo(0, 0); g.lineTo(W * 1.2, -W * .16); g.lineTo(W * 1.2, W * .16); g.fill(); } g.restore(); }
-      g.fillStyle = 'rgba(255,255,255,.75)'; for (const k of clouds) { k.x -= dt * 14 * k.z; if (k.x < -70) k.x = W + 70; for (const [a, b, q] of [[0, 0, 18], [18, 4, 14], [-18, 5, 13]]) { g.beginPath(); g.arc(k.x + a * k.z, k.y + b * k.z, q * k.z, 0, T); g.fill(); } }
-      for (let i = 0; i < 4; i++) { const x = W * (.14 + i * .24), a = Math.sin(t * .9 + i * 1.7) * .32; g.save(); g.translate(x, -6); g.rotate(a); const l = g.createLinearGradient(0, 0, 0, H * .8); l.addColorStop(0, `rgba(255,255,255,${.25 + S.heat * .4})`); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.lineTo(H * .17, H * .8); g.lineTo(-H * .17, H * .8); g.fill(); g.restore(); }
-      g.fillStyle = M.hill; g.fillRect(-10, H - 62, W + 20, 80); g.fillStyle = 'rgba(43,18,72,.25)'; g.fillRect(-10, H - 62, W + 20, 6);
-      for (const k of crowd) { const j = Math.abs(Math.sin(beat * Math.PI + (S.heat < .5 ? k.p : 0))) * (3 + S.heat * 15), y = H - 8 - j; g.strokeStyle = k.c; g.lineWidth = 5; g.lineCap = 'round'; if (S.heat > .15) { const a = Math.sin(beat * Math.PI) * .5; g.beginPath(); g.moveTo(k.x + 9, y - 6); g.lineTo(k.x + 9 + Math.sin(a) * 24, y - 10 - Math.cos(a) * 22); g.stroke(); } g.fillStyle = o.mon === 7 ? '#8d68d8' : '#2b1248'; g.beginPath(); g.arc(k.x, y, k.r, 0, T); g.fill(); g.fillRect(k.x - k.r * .9, y, k.r * 1.8, 40); }
+      g.fillStyle = SJ.WALL; g.fillRect(0, 0, W, H); for (const w of waves) w.r += dt * 520; while (waves.length && waves[0].r > W) waves.shift(); led(t, beat, call);
+      if (fever) { g.save(); g.translate(hx, H * .5); for (let i = 0; i < 12; i++) { g.rotate(T / 12); g.fillStyle = INK1 + '2e'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W * 1.2, -W * .16); g.lineTo(W * 1.2, W * .16); g.fill(); } g.restore(); }
+      for (let i = 0; i < 4; i++) { const x = W * (.14 + i * .24), a = Math.sin(t * .9 + i * 1.7) * .32; g.save(); g.translate(x, -6); g.rotate(a); const l = g.createLinearGradient(0, 0, 0, H * .8); l.addColorStop(0, `rgba(255,255,255,${.16 + S.heat * .22})`); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.lineTo(H * .17, H * .8); g.lineTo(-H * .17, H * .8); g.fill(); g.restore(); }
+      g.fillStyle = 'rgba(15,9,30,.55)'; g.fillRect(-10, H - 40, W + 20, 60);
+      for (const k of crowd) { const j = Math.abs(Math.sin(beat * Math.PI + (S.heat < .5 ? k.p : 0))) * (3 + S.heat * 15), y = H - 8 - j; g.strokeStyle = k.c; g.lineWidth = 5; g.lineCap = 'round'; if (S.heat > .15) { const a = Math.sin(beat * Math.PI) * .5; g.beginPath(); g.moveTo(k.x + 9, y - 6); g.lineTo(k.x + 9 + Math.sin(a) * 24, y - 10 - Math.cos(a) * 22); g.stroke(); } g.fillStyle = '#0f091e'; g.beginPath(); g.arc(k.x, y, k.r, 0, T); g.fill(); g.fillRect(k.x - k.r * .9, y, k.r * 1.8, 40); }
       // ---- 五線
-      const pulse = Math.max(0, 1 - (SJ.mod(beat, 1)) * 3); g.fillStyle = 'rgba(255,255,255,.72)'; g.beginPath(); g.roundRect(4, base - 4 * s - s * 1.1, W - 8, 6.2 * s, 12); g.fill(); g.strokeStyle = '#2b1248'; g.lineWidth = 1.5; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(10, base - i * s); g.lineTo(W - 10, base - i * s); g.stroke(); }
+      const pulse = Math.max(0, 1 - (SJ.mod(beat, 1)) * 3); g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.roundRect(4, bandTop, W - 8, bandEnd - bandTop, 12); g.fill(); g.strokeStyle = '#2b1248'; g.lineWidth = 1.5; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(10, base - i * s); g.lineTo(W - 10, base - i * s); g.stroke(); }
       put(o.clef === 'bass' ? 'fClef' : 'gClef', 12, yOf(o.clef === 'bass' ? 24 : 32), SJ.INK); (o.fifths > 0 ? SH : FL).slice(0, Math.abs(o.fifths)).forEach((d, i) => put(o.fifths > 0 ? 'accidentalSharp' : 'accidentalFlat', 12 + s * (3.1 + i), yOf(d - (o.clef === 'bass' ? 14 : 0)), SJ.INK));
-      g.fillStyle = `rgba(255,95,158,${.25 + .35 * pulse})`; g.beginPath(); g.roundRect(hx - s * .9, base - 4 * s - s, s * 1.8, 6 * s, 9); g.fill();
+      g.fillStyle = INK1; g.globalAlpha = .3 + .4 * pulse; g.beginPath(); g.roundRect(hx - s * .9, base - 4 * s - s, s * 1.8, 6 * s, 9); g.fill(); g.globalAlpha = 1;
       // ---- 音符（長さのぶんだけ尾を引く）
-      for (const n of o.notes) { if (n.done) continue; const x = hx + (n.b0 - beat) * ppb, len = (n.b1 - n.b0) * ppb - s * .9; if (x > mx + 4 || x + len < -20) continue; const pop = SJ.clamp((mx - x) / 24, .2, 1), y = yOf(n.d), a = Math.max(x, hx), on = n === cur, e = Math.min(x + len, mx), col = on && inTune ? '#ff3f6e' : on ? '#ff8ab0' : '#3c7df0';
+      for (const n of o.notes) { if (n.done) continue; const x = hx + (n.b0 - beat) * ppb, len = (n.b1 - n.b0) * ppb - s * .9; if (x > mx + 4 || x + len < -20) continue; const pop = SJ.clamp((mx - x) / 24, .2, 1), y = yOf(n.d), a = Math.max(x, hx), on = n === cur, e = Math.min(x + len, mx), col = on && inTune ? INK1 : on ? '#fff' : '#6a4bff';
         if (e > a) { g.fillStyle = col; g.globalAlpha = .4; g.beginPath(); g.roundRect(a, y - s * .34, e - a, s * .68, s * .34); g.fill(); g.globalAlpha = 1; }
         g.strokeStyle = '#2b1248'; g.lineWidth = 1.5; for (let q = low - 2; q >= n.d; q -= 2) { g.beginPath(); g.moveTo(a - s, yOf(q)); g.lineTo(a + s, yOf(q)); g.stroke(); } for (let q = low + 10; q <= n.d; q += 2) { g.beginPath(); g.moveTo(a - s, yOf(q)); g.lineTo(a + s, yOf(q)); g.stroke(); }
         g.save(); g.translate(a, y); g.scale(pop, pop); g.beginPath(); g.ellipse(0, 0, s * .82, s * .6, -.3, 0, T); g.fillStyle = col; g.fill(); g.lineWidth = 2.5; g.stroke(); g.beginPath(); g.ellipse(-s * .22, -s * .2, s * .22, s * .11, -.4, 0, T); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill(); g.restore();
         if (n.alter !== ks[SJ.mod(n.d, 7)]) put({ '-1': 'accidentalFlat', 0: 'accidentalNatural', 1: 'accidentalSharp' }[n.alter], a - s * 1.9, y, SJ.INK);
         g.font = `${s * 1.05}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.fillStyle = SJ.INK; const ly = n.d < low ? y + s * 1.9 : base + s * 1.75; g.strokeText(n.label, a, ly); g.fillText(n.label, a, ly); }
       // ---- キャラクター
-      trail.forEach((p, i) => { if (!p.on || !i) return; g.globalAlpha = (1 - i / 26) * .7; g.fillStyle = fever ? `hsl(${(i * 24 + t * 400) % 360} 95% 65%)` : '#ffe347'; g.beginPath(); g.arc(hx - s - i * 4, p.y, s * .5 * (1 - i / 30), 0, T); g.fill(); }); g.globalAlpha = 1;
-      SJ.hero(g, hx, S.y, s * .95, { t, tilt: S.tilt, sing: c !== null, fever }); g.globalAlpha = 1;
-      const my0 = H * .44 - Math.abs(Math.sin(beat * Math.PI)) * s * (.5 + S.joy * 2); SJ.monster(g, o.mon, mx + s * 1.1, my0, s * 2.1, { t, sing: call });
+      trail.forEach((p, i) => { if (!p.on || !i) return; g.globalAlpha = (1 - i / 26) * .7; g.fillStyle = fever ? `hsl(${(i * 24 + t * 400) % 360} 95% 65%)` : INK1; g.beginPath(); g.arc(hx - s - i * 4, p.y, s * .5 * (1 - i / 30), 0, T); g.fill(); }); g.globalAlpha = 1;
+      SJ.hero(g, hx, S.y, s * .95, { t, ink: INK1, tilt: S.tilt, sing: c !== null, fever }); g.globalAlpha = 1;
+      const my0 = H * .44 - Math.abs(Math.sin(beat * Math.PI)) * s * (.5 + S.joy * 2); SJ.monster(g, o.mon, mx + s * 1, my0 + s * .5, s * 5, { t, sing: call });
       // ---- 効果
-      for (const f of fx) { f.life -= dt; if (f.k === 'bit') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; g.globalAlpha = SJ.clamp(f.life * 3, 0, 1); g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, f.r, 0, T); g.fill(); }
-        else if (f.k === 'word') { f.y -= 34 * dt; g.globalAlpha = SJ.clamp(f.life * 3, 0, 1); g.font = `${f.z}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineWidth = 7; g.lineJoin = 'round'; g.strokeStyle = '#fff'; g.strokeText(f.text, f.x, f.y); g.fillStyle = f.c; g.fillText(f.text, f.x, f.y); }
-        else { const p = 1 - Math.max(0, f.life) / f.full, x = f.x0 + (f.to - f.x0) * p, y = f.y0 + (H - 40 - f.y0) * p - Math.sin(p * Math.PI) * 60; put('noteheadBlack', x, y, f.c, s * (f.big ? 2 : 1.4)); if (f.life <= 0) boom(f.to, H - 40, f.c, 10); }
+      for (const f of fx) { f.life -= dt; if (f.k === 'bit') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; g.globalAlpha = SJ.clamp(f.life * 3, 0, 1); g.fillStyle = f.c; g.save(); g.translate(f.x, f.y); g.rotate(f.life * 9); g.fillRect(-f.r, -f.r, f.r * 2, f.r * 2); g.restore(); }
+        else if (f.k === 'word') { f.y -= 34 * dt; g.globalAlpha = SJ.clamp(f.life * 3, 0, 1); g.font = `${f.z}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = '#1a1130'; g.strokeText(f.text, f.x, f.y); g.fillStyle = f.c; g.fillText(f.text, f.x, f.y); }
+        else { const p = 1 - Math.max(0, f.life) / f.full; put('noteheadBlack', f.x0 + (f.to - f.x0) * p, f.y0 + (f.ty - f.y0) * p - Math.sin(p * Math.PI) * 70, '#fff', f.z * 1.25); put('noteheadBlack', f.x0 + (f.to - f.x0) * p + 1.5, f.y0 + (f.ty - f.y0) * p - Math.sin(p * Math.PI) * 70, f.c, f.z); if (f.life <= 0) { waves.push({ x: f.to, y: f.ty, r: 0 }); boom(f.to, f.ty, f.c, 9); } }
         g.globalAlpha = 1; } for (let i = fx.length; i--;) if (fx[i].life <= 0) fx.splice(i, 1);
-      const big = beat < 0 ? String(Math.min(4, Math.ceil(-beat))) : S.msg?.text; if (big) { const z = beat < 0 ? 84 : Math.min(48, W / 7); g.font = `${z}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#2b1248'; g.strokeText(big, W / 2, H * .3); g.fillStyle = '#ffe347'; g.fillText(big, W / 2, H * .3); }
+      const big = beat < 0 ? String(Math.min(4, Math.ceil(-beat))) : S.msg?.text; if (big) { const z = beat < 0 ? 84 : Math.min(48, W / 7); g.font = `${z}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#2b1248'; g.strokeText(big, W / 2, H * .3); g.fillStyle = '#e6ff2e'; g.fillText(big, W / 2, H * .3); }
       g.restore();
       beat > end + 1 ? ok() : requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
     A.silence(); A.micOff(); A.a4 = U.st.a4; const win = S.heat >= .5; A.sfx(win ? 'hana' : 'miss');

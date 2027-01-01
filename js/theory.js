@@ -63,7 +63,8 @@ globalThis.SJ = globalThis.SJ || {};
   const solfa = n => SOLFA[mod(n.d, 7)] + mark(n.alter);
   // 実音は合奏で使う言い方（英語音名）で示す。
   const english = n => LETTERS[mod(n.d, 7)] + mark(n.alter);
-  const concertName = midi => english(spell(midi, -2));
+  // シの実音は、ドイツ音名のB（＝シ♭）と取り違えないよう B♮ と書く。
+  const concertName = midi => english(spell(midi, -2)).replace(/^B$/, 'B♮');
 
   // 合奏で実音を指すときのドイツ音名。[表記, 読み, 音名(0=C), 変化]
   const GERMAN = [['C', 'ツェー', 0, 0], ['D', 'デー', 1, 0], ['E', 'エー', 2, 0], ['F', 'エフ', 3, 0], ['G', 'ゲー', 4, 0], ['A', 'アー', 5, 0], ['H', 'ハー', 6, 0], ['B', 'ベー', 6, -1], ['Es', 'エス', 2, -1], ['As', 'アス', 5, -1], ['Des', 'デス', 1, -1], ['Ges', 'ゲス', 4, -1], ['Fis', 'フィス', 3, 1], ['Cis', 'ツィス', 0, 1], ['Gis', 'ギス', 4, 1]];

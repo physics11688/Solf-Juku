@@ -42,3 +42,5 @@ test('ドイツ音名を自分の楽器のドレミにする',()=>{const f=(id,n
 test('ライブと収録曲は、どの楽器でも移調譜で、実音は同じ',()=>{require('../js/livedata.js');require('../js/songs.js');const pc=m=>S.mod(m,12);
  for(const i of S.INSTRUMENTS){for(const v of S.LIVES){const f=S.transposeKey(v.fifths,i.shift),w=S.tonicMidiNear(f,i.base),c=S.tonicMidiNear(v.fifths,60);assert.ok(Math.abs(f)<=6);for(const [,q] of v.phrases)for(const [d] of q)assert.equal(pc(S.degreeNote(w,f,d).midi-i.shift),pc(S.degreeNote(c,v.fifths,d).midi),i.id+v.title)}
   for(const {id} of S.SONGS){const s=S.songScore(id,i,i.fifths);assert.equal(s.clef,i.clef);for(const n of S.timeline(s,i.shift))if(n.type==='note')assert.equal(n.written-n.concert,i.shift)}}});
+
+test('ドイツ音名のBはシ♭、Hはシ♮',()=>{const g=S.germanFor(S.instrument('concert')),f=n=>g.find(x=>x.name===n);assert.equal(S.mod(f('B').concert,12),10);assert.equal(S.mod(f('H').concert,12),11);assert.equal(f('B').read,'ベー');assert.equal(f('H').read,'ハー');assert.equal(S.concertName(71),'B♮');assert.equal(S.concertName(70),'B♭')});
