@@ -2,20 +2,35 @@
 globalThis.SJ = globalThis.SJ || {};
 (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  let work = null;
+  let work = null, turn = null;
+  // FFT。並べ替えを省くため、行きは結果が逆順のまま、帰りは逆順から元へ戻す。
+  const turns = n => { if (turn?.n !== n) { turn = { n, c: new Float64Array(n / 2), s: new Float64Array(n / 2) }; for (let i = 0; i < n / 2; i++) { turn.c[i] = Math.cos(2 * Math.PI * i / n); turn.s[i] = Math.sin(2 * Math.PI * i / n); } } return turn; };
+  function forward(re, im, n) { const { c, s } = turns(n);
+    for (let h = n >> 1, st = 1; h; h >>= 1, st <<= 1) for (let i = 0; i < n; i += 2 * h) for (let k = 0, w = 0; k < h; k++, w += st) { const a = i + k, b = a + h, x = re[a] - re[b], y = im[a] - im[b]; re[a] += re[b]; im[a] += im[b]; re[b] = x * c[w] + y * s[w]; im[b] = y * c[w] - x * s[w]; } }
+  function backward(re, im, n) { const { c, s } = turns(n);
+    for (let h = 1, st = n >> 1; h < n; h <<= 1, st >>= 1) for (let i = 0; i < n; i += 2 * h) for (let k = 0, w = 0; k < h; k++, w += st) { const a = i + k, b = a + h, x = re[b] * c[w] - im[b] * s[w], y = re[b] * s[w] + im[b] * c[w]; re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y; } }
+  // 差分関数 Σ(x[j]−x[j+t])² を、ずらす t ごとに足し上げず FFT でまとめて求める（答えは同じ）。
+  // 前半だけの信号と全体の信号を、実部と虚部に入れて1回で変換する。
+  function differences({ x, diff, re, im }, n, W, hi) {
+    const N = re.length; re.fill(0); im.fill(0); for (let i = 0; i < W; i++) re[i] = x[i]; for (let i = 0; i < n; i++) im[i] = x[i]; forward(re, im, N);
+    for (let lo = 0, up = 1; lo < N; lo = up, up *= 2) for (let i = lo, j = up - 1; i <= j; i++, j--) { // j は i の負の周波数
+      const ar = (re[i] + re[j]) / 2, ai = (im[i] - im[j]) / 2, br = (im[i] + im[j]) / 2, bi = (re[j] - re[i]) / 2, pr = (ar * br + ai * bi) / N, pi = (ar * bi - ai * br) / N; re[i] = re[j] = pr; im[i] = pi; im[j] = i === j ? pi : -pi; }
+    backward(re, im, N); let e0 = 0; for (let j = 0; j < W; j++) e0 += x[j] * x[j];
+    for (let t = 1, e = e0; t <= hi + 1; t++) { e += x[t + W - 1] * x[t + W - 1] - x[t - 1] * x[t - 1]; diff[t] = Math.max(0, e0 + e - 2 * re[t]); }
+  }
   // YIN（差分関数＋累積平均正規化）。約22〜24kHzに落として計算を軽くし、
   // 最後に元の細かさの信号で周期を詰め直して高い音の誤差を減らす。
   function detect(buf, sr, minHz = 50, maxHz = 2100) {
     const k = Math.max(1, Math.floor(sr / 22000)), rate = sr / k, n = Math.floor(buf.length / k);
-    if (!work || work.x.length !== n) work = { x: new Float32Array(n), d: new Float64Array(n) };
-    const { x, d } = work; let mean = 0;
+    if (!work || work.x.length !== n) { const N = 2 ** Math.ceil(Math.log2(n)); work = { x: new Float32Array(n), d: new Float64Array(n), diff: new Float64Array(n), re: new Float64Array(N), im: new Float64Array(N) }; }
+    const { x, d, diff } = work; let mean = 0;
     for (let i = 0; i < n; i++) { let v = 0; for (let j = 0; j < k; j++) v += buf[i * k + j]; x[i] = v / k; mean += x[i]; }
     mean /= n; let e = 0; for (let i = 0; i < n; i++) { x[i] -= mean; e += x[i] * x[i]; }
     const rms = Math.sqrt(e / n); if (rms < 1e-4) return { f: 0, conf: 0, rms };
     const hi = Math.min(Math.floor(rate / minHz), Math.floor(n * .6)), lo = Math.max(2, Math.floor(rate / maxHz)), W = n - hi - 2;
-    let sum = 0, tau = -1, best = 1, bestTau = -1; d[0] = 1;
+    let sum = 0, tau = -1, best = 1, bestTau = -1; d[0] = 1; differences(work, n, W, hi);
     for (let t = 1; t <= hi + 1; t++) {
-      let s = 0; for (let j = 0; j < W; j++) { const v = x[j] - x[j + t]; s += v * v; }
+      const s = diff[t];
       sum += s; d[t] = sum ? s * t / sum : 1;
       if (t > lo && t <= hi && d[t - 1] < best) { best = d[t - 1]; bestTau = t - 1; }
       // 高い音は谷が標本の間に落ちるので、補間した谷の深さで比べる。
@@ -31,16 +46,18 @@ globalThis.SJ = globalThis.SJ || {};
     lag = refine(buf, lag);
     return { f: sr / lag, conf, rms };
   }
+  // 何周期も離れた点どうしを比べると、1周期あたりの誤差が小さくなる。
+  // 中央から外へ順に調べ、途中で今の最小を超えたら打ち切る（全部足した場合と答えは同じ）。
   function refine(buf, lag) {
-    // 何周期も離れた点どうしを比べると、1周期あたりの誤差が小さくなる。
     for (const m of [2, 4, 8]) {
       const c = lag * m, W = buf.length - Math.ceil(c) - 4; if (W < Math.max(600, lag * 2)) break;
-      const r0 = Math.round(c), span = Math.max(2, Math.min(6, Math.ceil(lag * .05))), v = [];
-      for (let t = r0 - span; t <= r0 + span; t++) { let s = 0; for (let j = 0; j < W; j++) { const q = buf[j] - buf[j + t]; s += q * q; } v.push(s); }
-      let b = 0; for (let i = 1; i < v.length; i++) if (v[i] < v[b]) b = i;
-      if (b === 0 || b === v.length - 1) break;
-      const den = v[b - 1] - 2 * v[b] + v[b + 1];
-      lag = (r0 - span + b + (den > 0 ? .5 * (v[b - 1] - v[b + 1]) / den : 0)) / m;
+      const r0 = Math.round(c), span = Math.max(2, Math.min(6, Math.ceil(lag * .05)));
+      const at = (t, top) => { let s = 0, j = 0; while (j < W && s <= top) for (const end = Math.min(W, j + 256); j < end; j++) { const q = buf[j] - buf[j + t]; s += q * q; } return s; };
+      let b = r0, v = at(r0, Infinity);
+      for (let i = 1; i <= span; i++) for (const t of [r0 - i, r0 + i]) { const s = at(t, v); if (s < v || s === v && t < b) { v = s; b = t; } }
+      if (Math.abs(b - r0) === span) break;
+      const l = at(b - 1, Infinity), r = at(b + 1, Infinity), den = l - 2 * v + r;
+      lag = (b + (den > 0 ? .5 * (l - r) / den : 0)) / m;
     }
     return lag;
   }
