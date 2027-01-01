@@ -4,7 +4,7 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, LEAD = 4, HEAT = .85;
   let cache = null;
-  const backing = async v => { if (cache?.id === v.id) return cache.buf; const q = await fetch(v.file); if (!q.ok) throw Error('伴奏を読み込めませんでした。通信を確かめてください。'); const buf = await A.ctx.decodeAudioData(await q.arrayBuffer()); cache = { id: v.id, buf }; return buf; };
+  const backing = async v => { if (cache?.id === v.id) return cache.buf; const q = await fetch(v.file).catch(() => null); if (!q?.ok) throw Error('伴奏を読み込めませんでした。通信を確かめてください。'); const buf = await A.ctx.decodeAudioData(await q.arrayBuffer()); cache = { id: v.id, buf }; return buf; };
   const stage = v => {
     const i = U.inst(), f = SJ.transposeKey(v.fifths, i.shift), t0 = SJ.tonicMidiNear(f, i.base), ns = v.phrases.flatMap(([bar, q], k) => { let b = bar * 4; return q.map(([deg, len]) => { const n = SJ.degreeNote(t0, f, deg), x = { ...n, label: SJ.solfa(n), b0: b, b1: b + len, phrase: k }; b += len; return x; }); });
     const up = U.voiceShift(ns.map(n => n.midi - i.shift)), notes = ns.map(n => ({ ...n, concert: n.midi - i.shift + up })), mode = U.st.mode, cues = notes.filter((n, k) => mode === 'echo' || (mode === 'tonic' && (!k || notes[k - 1].phrase !== n.phrase))).map(n => ({ midi: n.concert, b0: n.b0 - LEAD, b1: n.b1 - LEAD }));
@@ -22,12 +22,12 @@ globalThis.SJ = globalThis.SJ || {};
   };
 
   const show = U.guard(async o => {
-    const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'PERFECT').catch(() => {});
+    const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p><div class="row"><button data-go="home">やめる</button></div>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'PERFECT').catch(() => {}); if (r.dead) throw U.STOP;
     Object.assign(r, { sheet: { fifths: o.fifths, notes: o.notes }, log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, full = o.notes.length * 1000;
     U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
       <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><p class="sub center part">${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}・${U.keyName(o.fifths)}</p><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
       <div class="stats"><span>コンボ <b id="cb">0</b></span><span>スコア <b id="sc">0</b></span></div></div>`, 'play fight');
-    const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.height = H + 'px'; g.scale(K, K);
+    const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.width = W + 'px'; g.scale(K, K);
     const end = Math.max(...o.notes.map(n => n.b1)) + 1, zero = A.ctx.currentTime + .25 + 4 * u;
     // ---- 音の予約
     for (let b = -4; b < (o.audio ? 0 : end); b++) { const t = zero + b * u; if (b < 0) { A.click(t, b === -4); continue; } A.drum(t, b % 2 ? 'snare' : 'kick'); A.drum(t + u / 2, 'hat'); }

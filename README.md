@@ -78,6 +78,7 @@
 python3 -m http.server 8000         # http://localhost:8000/ で開く
 node --test tests/core.test.cjs     # 移調・判定・和音などの計算
 node tests/browser.cjs /tmp/shots   # 全画面を合成した声で通す（Playwright が必要）
+node tests/trouble.cjs              # マイク拒否・通信切れ・画面の回転など（Playwright が必要）
 node tests/bleed.cjs                # 伴奏の回り込みと採点（ffmpeg が必要）
 ```
 

@@ -102,7 +102,8 @@ globalThis.SJ = globalThis.SJ || {};
     if (!c.closest('.duel,.intro,.perch,.top')) { g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.moveTo(0, foot); g.lineTo(w, foot); g.stroke(); }
     if (d.hero !== undefined) { const small = h < 80, z = Math.min(w / 545, h / (small ? 560 : 640)), r = z / .0072; hero(g, w / 2 + z * 232, (small ? h * .8 : foot) - z * 318, r, o); }
     else { const r = Math.min(h * .41, w * .46); monster(g, +d.mon, w * .53, foot - r * .97, r, o); if (d.lock === '1') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#6d5f86'; g.fillRect(0, 0, w, h); } } }
-  function paintAll(root) { const all = [...root.querySelectorAll('canvas[data-mon],canvas[data-hero]')]; all.forEach(c => paintOne(c)); const live = still ? [] : all.filter(c => c.closest('.intro,.banner,.duel,.top')); if (!live.length) return;
-    const tick = () => { if (!live[0].isConnected) return; if (!document.hidden) live.forEach((c, i) => paintOne(c, performance.now() / 1000 + i * .35)); setTimeout(tick, 50); }; tick(); }
+  let clock = null; // 動く絵は1つの時計でまとめて描く。描き直すたびに増えないよう、前の時計は止める
+  function paintAll(root) { const all = [...root.querySelectorAll('canvas[data-mon],canvas[data-hero]')]; all.forEach(c => paintOne(c)); clearTimeout(clock); if (still) return;
+    const tick = () => { const live = document.querySelectorAll(['.intro', '.banner', '.duel', '.top'].map(q => `${q} canvas[data-mon],${q} canvas[data-hero]`).join()); if (!live.length) return; if (!document.hidden) live.forEach((c, i) => paintOne(c, performance.now() / 1000 + i * .35)); clock = setTimeout(tick, 50); }; tick(); }
   Object.assign(SJ, { INKS, WALL, TONES, tone, wall, sky, wires, palette, page, MON, monster, hero, paintAll, INK });
 })();

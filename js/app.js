@@ -13,7 +13,7 @@ globalThis.SJ = globalThis.SJ || {};
   function begin() { end(); return run = { dead: false, mute: 0 }; }
   function end() { if (run) run.dead = true; run = null; A.silence(); A.a4 = st.a4; }
   const sleep = (ms, r) => new Promise((ok, no) => setTimeout(() => r.dead ? no(STOP) : ok(), ms));
-  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e !== STOP) { end(); toast(e.message || String(e)); } } };
+  const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e !== STOP) { end(); A.micOff(); if ($('.loading') || $('#game') || app().classList.contains('play')) home(); toast(e.message || String(e)); } } };
   let toastTimer; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 5200); }
 
   const LEVELS = [[0, '入塾'], [5, '10級'], [15, '9級'], [30, '8級'], [50, '7級'], [75, '6級'], [105, '5級'], [140, '4級'], [180, '3級'], [230, '2級'], [290, '1級'], [360, '初段'], [480, '二段'], [640, '三段'], [850, '師範']];
@@ -112,7 +112,7 @@ globalThis.SJ = globalThis.SJ || {};
   const inKey = m => SJ.keyAlters(fifths()).some((a, l) => SJ.mod(SJ.NAT[l] + a - m, 12) === 0);
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
   const ear = guard(async lesson => {
-    const r = begin(); await A.ready(); r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, lesson.id - 1); const i = inst(), f = fifths(), t0 = tonic(), qs = SJ.makeQuestions(lesson, t0, f, 10), up = voiceShift(qs.map(q => q.midi - i.shift));
+    const r = begin(); await A.ready(); if (r.dead) throw STOP; r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, lesson.id - 1); const i = inst(), f = fifths(), t0 = tonic(), qs = SJ.makeQuestions(lesson, t0, f, 10), up = voiceShift(qs.map(q => q.midi - i.shift));
     for (let k = 0; k < qs.length; k++) {
       const q = qs[k]; let opts = lesson.degs.map(d => SJ.degreeNote(t0, f, d));
       if (lesson.chroma) { const near = [...opts, ...opts.flatMap(n => [-1, 1].map(c => SJ.degreeNote(t0, f, n.deg, c))).filter(n => !inKey(n.midi))].filter(n => n.midi !== q.midi && Math.abs(n.alter) <= 1 && Math.abs(n.midi - q.midi) <= 4); const pick = []; for (const n of shuffle(near)) if (pick.length < 3 && !pick.some(p => p.midi === n.midi)) pick.push(n); opts = [...pick, q].sort((a, b) => a.midi - b.midi); }
@@ -132,7 +132,7 @@ globalThis.SJ = globalThis.SJ || {};
   // next(k) が1問を返す：{ ins, n 楽譜の音, hide, head, sub, ask, right, wrong, label, tell, concert }
   const makers = {};
   const quizzes = (key, title, mon, make) => { makers[key] = make; const go = guard(async () => {
-    const r = begin(); await A.ready(); r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, mon); const next = make(inst());
+    const r = begin(); await A.ready(); if (r.dead) throw STOP; r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, mon); const next = make(inst());
     for (let k = 0; k < 10; k++) {
       const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, H: 185, s: 12 }), B = draw(q.hide);
       frame(`${scoreBar(r, k, 10)}${duel(r)}<div class="board small"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>

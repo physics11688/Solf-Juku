@@ -40,7 +40,7 @@ globalThis.SJ = globalThis.SJ || {};
       for (const n of s.items) if (n.img) { c.beginPath(); c.arc(n.img.x, n.img.y, sp * .75, 0, 7); c.fillStyle = n.type === 'rest' ? 'rgba(240,190,20,.55)' : 'rgba(20,120,230,.5)'; c.fill(); } });
       const n = R.staves.filter((_, i) => use[i]).flatMap(s => s.items).filter(x => x.type === 'note').length; $('#found').textContent = `${R.staves.length}段、${n}音を読み取りました。音部記号と調号を楽譜に合わせてください。`; $('#oOk').disabled = !n; };
     const conv = () => { const a = SJ.instrument($('#oInst').value), b = U.inst(); $('#conv').textContent = a.id === b.id ? '' : a.shift === b.shift && a.clef === b.clef ? '移調は不要です。' : `${b.name}用に書き換えます。`; };
-    const again = U.guard(async () => { opt = { clef: $('#oClef').value, fifths: +$('#oKey').value }; const r = await omr({ opt }); R = r.result; draw(); });
+    let turn = 0; const again = U.guard(async () => { const me = ++turn; $('#oOk').disabled = true; opt = { clef: $('#oClef').value, fifths: +$('#oKey').value }; const r = await omr({ opt }).catch(() => { throw Error('読み直しに失敗しました。写真を選び直してください。'); }); if (me !== turn || !$('#pic')) return; R = r.result; draw(); });
     $('#oClef').value = opt.clef; $('#oClef').onchange = $('#oKey').onchange = again; $('#oInst').onchange = () => { $('#oClef').value = SJ.instrument($('#oInst').value).clef; conv(); again(); };
     $('#pic').onclick = e => { const b = $('#pic').getBoundingClientRect(), y = (e.clientY - b.top) * h / b.height, i = R.staves.findIndex(s => y >= s.box.y0 && y <= s.box.y1); if (i >= 0) { use[i] = !use[i]; draw(); } };
     $('#oOk').onclick = () => { const items = R.staves.filter((_, i) => use[i]).flatMap(s => s.items.at(-1)?.type === 'bar' ? s.items : [...s.items, { type: 'bar' }]).map(n => n.type === 'bar' ? { type: 'bar' } : n.type === 'rest' ? { type: 'rest', dur: n.dur, dot: !!n.dot } : { type: 'note', d: n.d, acc: n.acc, dur: n.dur, dot: !!n.dot });
@@ -77,10 +77,10 @@ globalThis.SJ = globalThis.SJ || {};
     function tools() {
       if (!editing) { $('#tools').innerHTML = ''; return; } const n = score.items[sel], note = n?.type === 'note', bar = n?.type === 'bar';
       $('#tools').innerHTML = `<div class="tools">${n ? `<div>${note ? '<button data-e="up">高く</button><button data-e="down">低く</button>' + [[-1, '♭'], [0, '♮'], [1, '♯']].map(([v, t]) => `<button data-acc="${v}" aria-pressed="${n.acc === v}">${t}</button>`).join('') : ''}</div><div>${bar ? '' : [[4, '全'], [2, '2分'], [1, '4分'], [.5, '8分'], [.25, '16分']].map(([v, t]) => `<button data-dur="${v}" aria-pressed="${n.dur === v}">${t}</button>`).join('') + `<button data-e="dot" aria-pressed="${!!n.dot}">付点</button>`}</div>
-        <div>${bar ? '' : `<button data-e="kind">${note ? '休符にする' : '音符にする'}</button>`}<button data-e="add">右に足す</button><button data-e="bar">右に小節線</button><button data-e="del">消す</button></div>` : '<p class="sub">直したい音を楽譜の上で押してください。</p>'}<div><button data-e="undo" ${undo.length ? '' : 'disabled'}>元に戻す</button><button data-e="done">修正を終える</button></div></div>`;
+        <div>${bar ? '' : `<button data-e="kind">${note ? '休符にする' : '音符にする'}</button>`}<button data-e="add">右に足す</button><button data-e="bar">右に小節線</button><button data-e="del">消す</button></div>` : score.items.length ? '<p class="sub">直したい音を楽譜の上で押してください。</p>' : '<div><button data-e="first">音を足す</button></div>'}<div><button data-e="undo" ${undo.length ? '' : 'disabled'}>元に戻す</button><button data-e="done">修正を終える</button></div></div>`;
       $('#tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset, k = sel;
         if (d.e === 'done') { editing = false; sel = -1; tools(); draw(); return; } if (d.e === 'undo') { score.items = JSON.parse(undo.pop()); sel = Math.min(sel, score.items.length - 1); U.save(); tools(); draw(); return; }
-        change(a => { const n = a[k]; if (d.acc) n.acc = n.acc === +d.acc ? null : +d.acc; else if (d.dur) n.dur = +d.dur; else if (d.e === 'up') { n.d++; n.acc = null; } else if (d.e === 'down') { n.d--; n.acc = null; } else if (d.e === 'dot') n.dot = !n.dot;
+        change(a => { const n = a[k]; if (d.e === 'first') { a.push({ type: 'note', d: score.clef === 'bass' ? 22 : 34, acc: null, dur: 1, dot: false }); sel = 0; } else if (d.acc) n.acc = n.acc === +d.acc ? null : +d.acc; else if (d.dur) n.dur = +d.dur; else if (d.e === 'up') { n.d++; n.acc = null; } else if (d.e === 'down') { n.d--; n.acc = null; } else if (d.e === 'dot') n.dot = !n.dot;
           else if (d.e === 'kind') a[k] = n.type === 'note' ? { type: 'rest', dur: n.dur, dot: n.dot } : { type: 'note', d: a.slice(0, k).reverse().find(x => x.type === 'note')?.d ?? (score.clef === 'bass' ? 22 : 34), acc: null, dur: n.dur, dot: n.dot };
           else if (d.e === 'add') { a.splice(k + 1, 0, n.type === 'bar' ? { type: 'rest', dur: 1, dot: false } : { ...n, acc: null }); sel++; } else if (d.e === 'bar') a.splice(k + 1, 0, { type: 'bar' }); else if (d.e === 'del') a.splice(k, 1); });
         if (d.e === 'up' || d.e === 'down' || d.acc) blip(sel); };
@@ -106,7 +106,7 @@ globalThis.SJ = globalThis.SJ || {};
           if (shown !== k) { shown = k; const b = $('#sheet').getBoundingClientRect(), y = b.top + p.top, H = p.bottom - p.top; if (y < 0 || y + H > innerHeight - 130) window.scrollBy({ top: y - 90, behavior: 'smooth' }); }
           if (voice && x.type === 'note') { const c = frames.at(-1).midi; $('#say').textContent = x.label + (c === null ? '' : `　${U.tell(SJ.centsFrom(x.concert, c))}`); } }
         else if (voice && now < 0 && now > -4 * u) $('#say').textContent = String(Math.min(4, Math.floor(now / u) + 5));
-        now > end + .35 ? ok() : requestAnimationFrame(loop); }; loop(); });
+        now > end + .35 ? ok() : requestAnimationFrame(loop); }; loop(); }).catch(e => { if (r === me && $('#pSing')) { r = null; busy(false); $('#say').textContent = ''; } throw e; });
       if (!voice) return stop();
       const log = SJ.scorePerformance(list, frames); const res = { log: [], points: 0, combo: 0, maxCombo: 0 }; for (const x of log) { res.log.push({ grade: x.grade, cents: x.cents, label: x.label }); res.points += x.grade.points; res.combo = x.grade.points ? res.combo + 1 : 0; res.maxCombo = Math.max(res.maxCombo, res.combo); marks[x.i] = x.grade.id; if (x.grade.id === 'hana') U.st.hana++; }
       stop(); U.save(); const again = () => { page(score); }; U.result(res, { key: 'song-' + score.id, title: `${score.title}（速さ ${score.tempo}）`, retry: again }); const sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = SJ.drawScore(score, width() - 32, { marks }).svg; $('.report .lead').after(sheet);
@@ -118,6 +118,7 @@ globalThis.SJ = globalThis.SJ || {};
       $('#pName').onclick = () => { const v = prompt('楽譜の名前', score.title)?.trim(); if (v) { score.title = v.slice(0, 40); U.save(); $('h1').textContent = score.title; } };
       $('#pDel').onclick = () => { if (confirm(`「${score.title}」を消しますか？`)) { U.st.scores.splice(U.st.scores.indexOf(score), 1); delete U.st.best['song-' + score.id]; U.save(); U.home('score'); } }; }
     tools(); draw();
+    let wide = width(); const fit = () => { if (!$('#sheet') || !$('#sheet').isConnected || $('#sheet') !== own) return removeEventListener('resize', fit); if (width() !== wide) { wide = width(); draw(); } }, own = $('#sheet'); addEventListener('resize', fit);
   }
   SJ.scorePage = page;
 })();

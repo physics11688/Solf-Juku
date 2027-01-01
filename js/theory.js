@@ -150,14 +150,14 @@ globalThis.SJ = globalThis.SJ || {};
       for (const deg of lesson.degs) {
         const gap = Math.abs(deg - prev);
         if (gap > lesson.leap || (i && gap === 0) || (lesson.min && gap < lesson.min)) continue;
-        pool.push(degreeNote(tonic, fifths, deg));
+        const x = degreeNote(tonic, fifths, deg); if (i && x.midi === out.at(-1).midi) continue; pool.push(x);
       }
       if (lesson.chroma && i && rng() < lesson.chroma) {
         const chromatic = [];
         for (const n of pool) for (const c of [-1, 1]) {
           const x = degreeNote(tonic, fifths, n.deg, c);
           const inScale = keyAlters(fifths).some((a, l) => mod(NAT[l] + a, 12) === mod(x.midi, 12));
-          if (!inScale && Math.abs(x.alter) <= 1) chromatic.push(x);
+          if (!inScale && Math.abs(x.alter) <= 1 && x.midi !== out.at(-1).midi) chromatic.push(x);
         }
         if (chromatic.length) pool = chromatic;
       }

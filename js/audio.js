@@ -2,7 +2,7 @@
 // 時計は Beat Paradise（実際に鳴っている時刻を getOutputTimestamp で読む）の考え方を引き継ぐ。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
-  let ctx = null, master = null, stream = null, source = null, analyser = null, buf = null, wave = null, pad = null, live = new Set(), pending = null;
+  let ctx = null, master = null, stream = null, source = null, analyser = null, buf = null, wave = null, pad = null, live = new Set(), pending = null, wanted = false;
   const A = {
     a4: 442,
     get ctx() { return ctx; }, get micOn() { return !!stream; },
@@ -52,6 +52,7 @@ globalThis.SJ = globalThis.SJ || {};
     track(buffer, t, dur, vol) { const o = ctx.createBufferSource(), g = ctx.createGain(), duck = ctx.createGain(); o.buffer = buffer; g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + dur - 1.5); g.gain.linearRampToValueAtTime(0, t + dur); o.connect(g); g.connect(duck); duck.connect(master); o.start(t); o.stop(t + dur + .05); live.add(o); o.onended = () => { live.delete(o); duck.disconnect(); }; return v => duck.gain.setTargetAtTime(v, ctx.currentTime, .035); },
     // echo=true：スピーカーの伴奏がマイクに入るのを、ブラウザーの機能で抑える。
     async mic(echo = false) {
+      wanted = true;
       if (stream && A.echo !== echo) A.micOff(); A.echo = echo;
       if (stream && stream.getAudioTracks().some(t => t.readyState === 'live')) { await A.ready(); return; }
       if (pending) return pending;
@@ -59,14 +60,14 @@ globalThis.SJ = globalThis.SJ || {};
       try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
       const want = { echoCancellation: echo, noiseSuppression: false, autoGainControl: false };
       const got = navigator.mediaDevices.getUserMedia({ audio: want }).catch(e => ['OverconstrainedError', 'TypeError'].includes(e.name) ? navigator.mediaDevices.getUserMedia({ audio: true }) : Promise.reject(e));
-      const up = A.ready();
+      const up = A.ready(); up.catch(() => {});
       pending = (async () => { try {
-        stream = await got; await up;
+        stream = await got; await up; if (!wanted) return A.micOff();
         source = ctx.createMediaStreamSource(stream); analyser = ctx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0; source.connect(analyser); buf = new Float32Array(4096);
       } catch (e) { A.micOff(); throw Error(({ NotAllowedError: 'マイクの使用が許可されていません。ブラウザのサイト設定でマイクを「許可」にしてください。', NotFoundError: 'マイクが見つかりません。', NotReadableError: 'ほかのアプリがマイクを使っているようです。閉じてからもう一度押してください。' })[e.name] || e.message); } finally { pending = null; } })();
       return pending;
     },
-    micOff() { A.floor = 0; stream?.getTracks().forEach(t => t.stop()); source?.disconnect(); stream = source = analyser = null; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} },
+    micOff() { wanted = false; A.floor = 0; stream?.getTracks().forEach(t => t.stop()); source?.disconnect(); stream = source = analyser = null; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} },
     // いまの高さ。声でなければ midi は null。t は窓の中央の時刻。
     listen() {
       if (!analyser) return { midi: null, rms: 0, t: 0 };
