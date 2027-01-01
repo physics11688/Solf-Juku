@@ -8,9 +8,9 @@ globalThis.SJ = globalThis.SJ || {};
     [['fast', '移調ラッシュで12問正解する', 'fast', 12, true], ['long', 'ロングトーンを10秒保つ', 'long', 10, true], ['quiz', 'クイズで8問正解する', 'quiz', 8]],
   ];
   const ITEMS = {
-    hair: ['髪', [['pink', 'ピンク', '#ff2d9b', 0], ['aqua', 'アクア', '#12c8e6', 80], ['violet', 'バイオレット', '#9a3bff', 80], ['orange', 'オレンジ', '#ff7a00', 120], ['lime', 'ライム', '#7fdc1f', 120], ['silver', 'シルバー', '#c9cfe0', 200], ['black', 'ブラック', '#3a3158', 200]]],
-    top: ['パーカー', [['violet', 'バイオレット', '#6a4bff', 0], ['white', 'ホワイト', '#ffffff', 60], ['yellow', 'イエロー', '#ffd000', 60], ['red', 'レッド', '#ff3b4b', 100], ['green', 'グリーン', '#22c97a', 100], ['black', 'ブラック', '#2c2444', 160]]],
-    phones: ['ヘッドホン', [['lime', 'ライム', '#e6ff2e', 0], ['white', 'ホワイト', '#ffffff', 60], ['aqua', 'アクア', '#12e0e6', 100], ['pink', 'ピンク', '#ff6bb8', 100], ['gold', 'ゴールド', '#ffb800', 260]]],
+    hair: ['体の色', [['leaf', 'リーフ', '#c8f02a', 0], ['pink', 'ピンク', '#ff2d9b', 0], ['aqua', 'アクア', '#12c8e6', 80], ['violet', 'バイオレット', '#9a3bff', 80], ['orange', 'オレンジ', '#ff7a00', 120], ['lime', 'ライム', '#7fdc1f', 120], ['silver', 'シルバー', '#c9cfe0', 200], ['black', 'ブラック', '#3a3158', 200]]],
+    top: ['もよう', [['match', '体に合わせる', '', 0], ['violet', 'バイオレット', '#6a4bff', 0], ['white', 'ホワイト', '#ffffff', 60], ['yellow', 'イエロー', '#ffd000', 60], ['red', 'レッド', '#ff3b4b', 100], ['green', 'グリーン', '#22c97a', 100], ['black', 'ブラック', '#2c2444', 160]]],
+    phones: ['ヘッドホン', [['none', 'なし', '', 0], ['lime', 'ライム', '#e6ff2e', 0], ['white', 'ホワイト', '#ffffff', 60], ['aqua', 'アクア', '#12e0e6', 100], ['pink', 'ピンク', '#ff6bb8', 100], ['gold', 'ゴールド', '#ffb800', 260]]],
     extra: ['小物', [['none', 'なし', '', 0], ['round', '丸メガネ', '', 200], ['shade', 'サングラス', '', 300], ['star', '星のペイント', '', 240]]],
   };
   const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -30,6 +30,6 @@ globalThis.SJ = globalThis.SJ || {};
   const item = (part, id) => ITEMS[part][1].find(x => x[0] === id);
   const owns = (st, part, id) => item(part, id)[3] === 0 || st.own.includes(part + ':' + id);
   function wear(st, part, id) { const it = item(part, id); if (!owns(st, part, id)) { if (st.coins < it[3]) return false; st.coins -= it[3]; st.own.push(part + ':' + id); } st.look[part] = id; return true; }
-  const look = st => ({ hair: item('hair', st.look.hair || 'pink')[2], top: item('top', st.look.top || 'violet')[2], phones: item('phones', st.look.phones || 'lime')[2], extra: st.look.extra || 'none' });
+  const look = st => ({ ...Object.fromEntries(['hair', 'top', 'phones'].map(k => [k, item(k, st.look[k] || ITEMS[k][1][0][0])[2]])), extra: st.look.extra || 'none' });
   SJ.play = { MISSIONS, ITEMS, event, missions, streak, owns, wear, look, pickOf };
 })();
