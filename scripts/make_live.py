@@ -6,7 +6,7 @@ import concurrent.futures as cf, itertools, json, pathlib, subprocess, sys
 import numpy as np
 root = pathlib.Path(__file__).resolve().parent.parent
 SCALE = [0, 2, 4, 5, 7, 9, 11]
-# 曲名, 会場, 調号(実音), 小節数, 音の範囲, リズム
+# 曲名, 会場, 元の調号(実音), 小節数, 音の範囲, リズム
 SET = [
     ('Quiet Rain', '放課後の教室', 2, 20, range(0, 5), [[2, 2]]),
     ('Dub Harbor', '港の広場', -2, 22, range(0, 5), [[2, 2], [2, 1, 1]]),
@@ -17,6 +17,8 @@ SET = [
     ('Tropical Beach', '南の島', -3, 28, range(-3, 9), [[1, 2, 1], [1, 1, 2], [1, 1, 1, 1]]),
     ('Carnival Drums', '文化祭の大ホール', -1, 30, range(-3, 10), [[1, 1, 1, 1], [1, .5, .5, 2], [1, 1, .5, .5, 1]]),
 ]
+# 吹奏楽で使う♭系の調（実音B♭・E♭・F・A♭）へ、録音を何半音動かすか。速さも一緒に変わるが、音質と拍は崩れない。
+SHIFT = {'Quiet Rain': 1, 'Night Bus Beats': 1, 'First Steps': -2, 'Sunshine Station': 1}
 
 def make(args):
     import librosa
@@ -39,9 +41,10 @@ def make(args):
             if best is None or v > best[0]: best = (v, q)
         prev = best[1]; phrases.append([b + 1, [[d, l] for d, l in zip(prev, rh)]])
         fits += [(fit(b, p, l, d) + fit(b + 1, p, l, d)) / 2 for p, l, d in zip(pos, rh, prev)]
+    move = SHIFT.get(title, 0); k = 2 ** (move / 12); fifths += {0: 0, 1: -5, -2: -2}[move]; bar /= k
     out = root / 'assets/live' / f'{n + 1}.mp3'; end = bars * bar
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-t', f'{end + 3:.3f}', '-af', f'afade=t=out:st={end:.3f}:d=3', '-ac', '2', '-b:a', '112k', '-map_metadata', '-1', str(out)], check=True)
-    return dict(id=n + 1, title=title, venue=venue, bpm=t['bpm'], fifths=fifths, a4=round(440 * 2 ** (tuning / 12), 1), bars=bars, file=f'assets/live/{n + 1}.mp3', phrases=phrases), float(np.mean(fits)), float(np.min(fits))
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-af', f'aresample=44100,asetrate={44100 * k:.3f},aresample=44100,afade=t=out:st={end:.3f}:d=3', '-t', f'{end + 3:.3f}', '-ac', '2', '-b:a', '112k', '-map_metadata', '-1', str(out)], check=True)
+    return dict(id=n + 1, title=title, venue=venue, bpm=round(t['bpm'] * k, 4), fifths=fifths, a4=round(440 * 2 ** (tuning / 12), 1), bars=bars, file=f'assets/live/{n + 1}.mp3', phrases=phrases), float(np.mean(fits)), float(np.min(fits))
 
 if __name__ == '__main__':
     base = sys.argv[1]; man = {t['title']: t for t in json.load(open(pathlib.Path(base) / 'docs/audio/manifest.json'))['tracks']}

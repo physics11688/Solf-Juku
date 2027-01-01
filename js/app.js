@@ -52,7 +52,7 @@ globalThis.SJ = globalThis.SJ || {};
   const EARS = ['自分の番だけ伴奏が小さくなります。マイクに向かって、はっきり歌いましょう。', '伴奏がずっと鳴ります。有線だと音のずれが少なくなります。'];
   function stageCard(id) {
     const l = SJ.LIVES[id - 1], f = SJ.transposeKey(l.fifths, inst().shift);
-    frame(`<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center">楽譜は${keyName(f)}です。</p>
+    frame(`<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center"><b>${inst().name}の${inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${keyName(f)}（実音 ${SJ.concertName(SJ.tonicMidiNear(l.fifths, 60))}）</p>
       ${modes(MODE_GAME)}${earsPick()}<button class="go" data-live="${id}">ライブを始める</button><div class="row"><button data-go="home">地図へ</button></div>
       <p class="sub how">高い声で上、低い声で下に動きます。音符が自分のところに来たら、その高さで声を伸ばします。</p></div>`, 'stage'); SJ.paintAll(app());
   }

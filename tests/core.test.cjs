@@ -46,3 +46,5 @@ test('ライブと収録曲は、どの楽器でも移調譜で、実音は同�
 test('表記はアルファベット、読みはドイツ音名',()=>{const g=S.germanFor(S.instrument('concert')),f=n=>g.find(x=>x.name===n);for(const [n,r,pc] of [['B♭','ベー',10],['B','ハー',11],['F♯','フィス',6],['E♭','エス',3]]){assert.equal(f(n).read,r);assert.equal(S.mod(f(n).concert,12),pc)}for(const n of g)if(!/♯/.test(n.name))assert.equal(S.concertName(n.concert).replace('F♯','G♭').replace('C♯','D♭'),n.name);assert.equal(S.concertName(71),'B')});
 
 test('どの実音にも読みがある',()=>{for(let m=48;m<72;m++)assert.ok(S.concertRead(S.concertName(m)),S.concertName(m));assert.equal(S.concertRead('B♭'),'ベー');assert.equal(S.concertRead('B'),'ハー')});
+
+test('ライブの調は吹奏楽の♭系で、移調譜の調号が多くなりすぎない',()=>{for(const v of S.LIVES){assert.ok(v.fifths<=-1&&v.fifths>=-4,v.title);for(const [id,max] of [['bb-trumpet',2],['alto-sax',2],['f-horn',3]])assert.ok(Math.abs(S.transposeKey(v.fifths,S.instrument(id).shift))<=max,v.title+id)}});

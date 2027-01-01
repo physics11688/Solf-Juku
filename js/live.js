@@ -21,9 +21,9 @@ globalThis.SJ = globalThis.SJ || {};
 
   const show = U.guard(async o => {
     const r = U.begin(), ears = !!U.st.ears; U.frame('<p class="say loading">会場を準備中…</p>', 'play'); await A.mic(!ears); const song = o.audio && await backing(o.audio); if (r.dead) throw U.STOP; await document.fonts.load('20px "SJ Hand"', 'PERFECT').catch(() => {});
-    Object.assign(r, { log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, full = o.notes.length * 1000;
+    Object.assign(r, { sheet: { fifths: o.fifths, notes: o.notes }, log: [], points: 0, combo: 0, maxCombo: 0 }); if (o.a4) A.a4 = o.a4; const u = 60 / o.bpm, full = o.notes.length * 1000;
     U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
-      <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
+      <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><p class="sub center part">${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}・${U.keyName(o.fifths)}</p><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
       <div class="stats"><span>コンボ <b id="cb">0</b></span><span>スコア <b id="sc">0</b></span></div></div>`, 'play fight');
     const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.height = H + 'px'; g.scale(K, K);
     const end = Math.max(...o.notes.map(n => n.b1)) + 1, zero = A.ctx.currentTime + .25 + 4 * u;
