@@ -11,6 +11,7 @@ globalThis.SJ = globalThis.SJ || {};
   let run = null;
   const STOP = Symbol('stop');
   function begin() { end(); return run = { dead: false, mute: 0 }; }
+  A.held = () => !!run;
   function end() { if (run) run.dead = true; run = null; A.silence(); A.a4 = st.a4; }
   const sleep = (ms, r) => new Promise((ok, no) => setTimeout(() => r.dead ? no(STOP) : ok(), ms));
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { if (e !== STOP) { end(); A.micOff(); if ($('.loading') || $('#game') || app().classList.contains('play')) home(); toast(e.message || String(e)); } } };

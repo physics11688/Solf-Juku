@@ -20,13 +20,13 @@ globalThis.SJ = globalThis.SJ || {};
   }
   // YIN（差分関数＋累積平均正規化）。約22〜24kHzに落として計算を軽くし、
   // 最後に元の細かさの信号で周期を詰め直して高い音の誤差を減らす。
-  function detect(buf, sr, minHz = 50, maxHz = 2100) {
+  function detect(buf, sr, minHz = 50, maxHz = 2100, gate = 0) {
     const k = Math.max(1, Math.floor(sr / 22000)), rate = sr / k, n = Math.floor(buf.length / k);
     if (!work || work.x.length !== n) { const N = 2 ** Math.ceil(Math.log2(n)); work = { x: new Float32Array(n), d: new Float64Array(n), diff: new Float64Array(n), re: new Float64Array(N), im: new Float64Array(N) }; }
     const { x, d, diff } = work; let mean = 0;
     for (let i = 0; i < n; i++) { let v = 0; for (let j = 0; j < k; j++) v += buf[i * k + j]; x[i] = v / k; mean += x[i]; }
     mean /= n; let e = 0; for (let i = 0; i < n; i++) { x[i] -= mean; e += x[i] * x[i]; }
-    const rms = Math.sqrt(e / n); if (rms < 1e-4) return { f: 0, conf: 0, rms };
+    const rms = Math.sqrt(e / n); if (rms < 1e-4 || rms <= gate) return { f: 0, conf: 0, rms };
     const hi = Math.min(Math.floor(rate / minHz), Math.floor(n * .6)), lo = Math.max(2, Math.floor(rate / maxHz)), W = n - hi - 2;
     let sum = 0, tau = -1, best = 1, bestTau = -1; d[0] = 1; differences(work, n, W, hi);
     for (let t = 1; t <= hi + 1; t++) {
