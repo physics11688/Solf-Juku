@@ -42,20 +42,21 @@ globalThis.SJ = globalThis.SJ || {};
       <nav class="tabs">${Object.entries(TABS).map(([k, [v, d]]) => `<button ${k === now ? 'aria-current="page"' : ''} data-tab="${k}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${v}</button>`).join('')}</nav>`, 'home');
     ({ home: deskHome, practice: deskPractice, sing: deskSing, lesson: deskLesson, ear: deskEar, quiz: deskQuiz, german: deskGerman, read: () => SJ.readDesk($('#desk')), game: () => SJ.gameDesk($('#desk')), score: () => SJ.scoreDesk($('#desk')) })[s](); SJ.paintAll(app());
   }
-  // 1章＝練習1つ＋ライブ1つ。まだのものを順に勧める
-  const sung = id => Object.keys(MODES).some(m => st.best[`sing-${m}-${id}`]);
-  function nextStep() { const l = SJ.LIVES.find(l => !st.clear[l.id]); return l ? { id: l.id, live: sung(l.id) } : null; }
+  // ホーム：歌う・クイズ・ゲーム・ライブから1つずつ、同じ大きさで並べる。どれか1つだけを推さない
   function deskHome() {
-    const n = nextStep(), L = level(), les = n && SJ.LESSONS[n.id - 1], liv = n && SJ.LIVES[n.id - 1];
-    const go = !n ? `<small>全8章クリア</small><h2>全部の会場で成功しました</h2><p>ゲームの最高記録や、好きな曲の楽譜に挑戦しましょう。</p><button class="go" data-tab="game">ゲームへ</button>`
-      : `<ol class="steps" aria-label="第${n.id}章の進みぐあい"><li class="${n.live ? 'done' : 'now'}">練習</li><li class="${n.live ? 'now' : ''}">ライブ</li></ol><small>第${n.id}章（全8章）</small>${n.live ? `<h2>${liv.venue}でライブ</h2><p>練習した音を、伴奏に合わせて歌います。成功すると次の章へ進みます。</p><button class="go" data-stage="${n.id}">ライブへ進む</button>` : `<h2>${les.title}</h2><p>楽譜の音を歌って伸ばす練習、10問です。マイクを使います。</p><button class="go" data-lesson="${n.id}">練習を始める</button>`}`;
-    $('#desk').innerHTML = `<div class="todo"><div class="scene" style="${SJ.wall(n ? n.id - 1 : 7)}"><b>${n ? '次はこれ' : 'おめでとう'}</b><div class="duel"><canvas data-hero data-happy="1"></canvas><canvas data-mon="${n ? n.id - 1 : 7}" data-sing="1"></canvas></div></div><div class="body">${go}</div></div>
-      <button class="more" data-tab="practice">ほかの練習を選ぶ</button>
+    const L = level(), day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5), got = id => Math.max(...Object.keys(MODES).map(m => starOf(`sing-${m}-${id}`)));
+    const least = (list, f) => list.reduce((a, b) => f(b) < f(a) ? b : a), les = least(SJ.LESSONS, l => got(l.id)), liv = SJ.LIVES.find(l => !st.clear[l.id]) || least(SJ.LIVES, l => st.clear[l.id]);
+    // クイズとゲームは日替わり。まだやっていないものを先に出す
+    const pick = (keys, done) => { const left = keys.filter(k => !done(k)), q = left.length ? left : keys; return q[day % q.length]; }, quizOf = pick(['quiz', 'german', 'read', 'ear'], k => starSum(k)), G = SJ.arcade.GAMES, game = pick(Object.keys(G), k => st.best['game-' + k]);
+    const row = (at, pic, kind, name, note, mic) => `<button ${at}>${pic}<span><small>${kind}</small><b>${name}</b><small>${note}</small></span>${mic ? `<em class="mic" role="img" aria-label="マイクを使う">${icon(TABS.practice[1])}</em>` : ''}</button>`, bird = (n, c = n) => `<canvas data-mon="${n}" data-sing="1" style="--c:${SJ.INKS[c][1]}"></canvas>`;
+    $('#desk').innerHTML = `<h2 class="title">今日は何をする？</h2><div class="menu today4">${row(`data-lesson="${les.id}"`, sample('lesson'), '歌う練習', les.title, les.note, true)}${row(`data-tab="${quizOf}"`, sample(quizOf), '練習', DRILLS[quizOf][0], DRILLS[quizOf][1])}${row(`data-game="${game}"`, bird(G[game].mon), 'ゲーム', G[game].name, G[game].text, game !== 'fast')}${row(`data-stage="${liv.id}"`, bird(liv.id - 1), 'ライブ', liv.title, `${liv.venue}で歌う`, true)}</div>
       <h2>自分の記録</h2><div class="today"><div class="lv"><b>${L.name}</b><span>${L.next ? `PERFECTをあと${L.next}回で昇級` : '最高位です'}</span><i style="--r:${L.ratio}"></i></div>${SJ.todayHTML()}</div>`;
   }
+  // 練習ごとの、集めた星の数と満点
+  const KINDS = { lesson: Object.keys(MODES).map(m => 'sing-' + m + '-'), ear: ['ear-'] };
+  const starSum = k => KINDS[k] ? SJ.LESSONS.reduce((a, l) => a + Math.max(...KINDS[k].map(q => starOf(q + l.id))), 0) : k === 'read' ? SJ.reading.sources().reduce((a, s) => a + [1, 2, 3].reduce((b, n) => b + starOf(`read-${s.id}-${n}`), 0), 0) : starOf(k), starFull = k => KINDS[k] ? 24 : k === 'read' ? SJ.reading.sources().length * 9 : 3;
   function deskPractice() {
-    const kinds = { lesson: Object.keys(MODES).map(m => 'sing-' + m + '-'), ear: ['ear-'] }, sum = k => kinds[k] ? SJ.LESSONS.reduce((a, l) => a + Math.max(...kinds[k].map(q => starOf(q + l.id))), 0) : k === 'read' ? SJ.reading.sources().reduce((a, s) => a + [1, 2, 3].reduce((b, n) => b + starOf(`read-${s.id}-${n}`), 0), 0) : starOf(k), full = k => kinds[k] ? 24 : k === 'read' ? SJ.reading.sources().length * 9 : 3;
-    const row = k => { const [name, text] = DRILLS[k], n = sum(k); return `<button data-tab="${k}">${sample(k)}<span><b>${name}</b><small>${text}</small></span>${k === 'lesson' && !n ? '<em class="first">まずここ</em>' : `<em>★${n}<small>/${full(k)}</small></em>`}</button>`; };
+    const row = k => { const [name, text] = DRILLS[k], n = starSum(k); return `<button data-tab="${k}">${sample(k)}<span><b>${name}</b><small>${text}</small></span>${k === 'lesson' && !n ? '<em class="first">まずここ</em>' : `<em>★${n}<small>/${starFull(k)}</small></em>`}</button>`; };
     $('#desk').innerHTML = `<h2 class="title">練習</h2><div class="menu">${row('lesson')}</div><h3>マイクなしでできる練習</h3><div class="menu">${Object.keys(DRILLS).slice(1).map(row).join('')}</div>`;
   }
   const starOf = k => { const b = st.best[k]; return b ? b.rate >= .9 ? 3 : b.rate >= .75 ? 2 : 1 : 0; };
