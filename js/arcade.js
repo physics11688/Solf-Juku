@@ -3,11 +3,11 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, P = SJ.play;
   const GAMES = {
-    run: { name: 'ボイスラン', mon: 0, unit: '個', text: '声の高さで進み、輪をくぐる', how: '手本が鳴ったら、輪が届くまでに同じ高さで声を伸ばします。だんだん速くなり、3回外すと終わりです。', guide: true },
-    rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '60秒で何音歌えるか', how: '最初に主音が鳴ります。出てくる音を次々に歌い、音程が合ったら次へ進みます。3音続けると時間が2秒増えます。' },
-    relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いて覚えて、歌い返す', how: 'パートナーが歌い終わったら、同じ順番で歌います。最初の音は主音です。2回間違えると終わりです。' },
-    long: { name: 'ロングトーン', mon: 6, unit: '秒', text: '同じ高さを長く保つ。楽器も可', how: '光の帯の中に線を保ちます。帯はだんだん狭くなります。最長30秒です。自分の楽器で、表示された音を吹いても遊べます。' },
-    fast: { name: '実音ラッシュ', mon: 3, unit: '問', text: '実音と楽譜の音の早押し', how: '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減ります。マイクは使いません。' },
+    run: { name: 'ボイスラン', mon: 0, unit: '個', text: '声の高さで上下に動き、輪をくぐる', aim: '音程を合わせる', how: ['手本の音が鳴る（手本なしなら、楽譜だけを見る）', '輪が届くまでに、同じ高さで声を伸ばす', 'だんだん速くなる。3回外すと終わり'], guide: true },
+    rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '楽譜だけを見て、60秒で何音歌えるか', aim: '初見で歌う', how: ['最初に主音だけが鳴る', '楽譜に出た音を、手本なしで歌う。合えばすぐ次の音へ', '3音続けて合うと2秒増える。時間がなくなると終わり'] },
+    relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いただけで何音覚えられるか', aim: '耳と記憶', how: ['パートナーの歌を聴いて覚える。見えるのは最初の音だけ', '同じ順番で歌い返す。1音ごとに待つので、急がなくてよい', '成功すると1音増える。2回間違えると終わり'] },
+    long: { name: 'ロングトーン', mon: 6, unit: '秒', text: '1つの音を何秒まっすぐ保てるか', aim: '音の安定', how: ['表示された音を歌う。自分の楽器で吹いてもよい', '声の線が光の帯から出ないように伸ばす', '帯はだんだん狭くなる。最長30秒'] },
+    fast: { name: '実音ラッシュ', mon: 3, unit: '問', text: '実音クイズを、60秒で何問解けるか', aim: '実音の読み替え', how: ['実音か、自分の楽譜の音が出る', '対応する音を4つから選ぶ（歌わない）', '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減る'] },
   };
   const best = k => U.st.best['game-' + k]?.score || 0, show = v => Number.isInteger(v) ? v : v.toFixed(1);
 
@@ -18,11 +18,11 @@ globalThis.SJ = globalThis.SJ || {};
     return `<div class="purse"><b class="coin">${st.coins}</b>${run ? `<span>${run}日連続</span>` : ''}<button data-closet="1">着せ替え</button></div><h2>今日の課題</h2><ul>${ms.map(m => `<li class="${m.done ? 'done' : ''}"><span>${m.text}</span><i style="--r:${m.n / m.need}"></i><small>${m.done ? '達成' : `${m.n} / ${m.need}`}</small></li>`).join('')}</ul>`;
   };
   SJ.gameDesk = el => {
-    el.innerHTML = `<h2 class="title">ゲーム</h2><div class="menu">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small></span><em>${best(k) ? `<small>最高</small>${show(best(k))}<small>${g.unit}</small>` : ''}</em></button>`).join('')}</div>`;
+    el.innerHTML = `<h2 class="title">ゲーム</h2><div class="menu">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><small class="aim">${g.aim}</small></span><em>${best(k) ? `<small>最高</small>${show(best(k))}<small>${g.unit}</small>` : ''}</em></button>`).join('')}</div>`;
   };
   function card(k) {
     const g = GAMES[k];
-    U.frame(`<button class="back" data-tab="game">‹ ゲームの一覧</button><div class="intro" style="${SJ.wall(g.mon)}"><canvas data-mon="${g.mon}" data-sing="1"></canvas></div><div class="card center"><h1>${g.name}</h1><p class="lead center"><b>${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${k === 'fast' ? '実音と楽譜の音' : U.keyName(U.fifths())}</p><p class="lead">${g.how}</p>
+    U.frame(`<button class="back" data-tab="game">‹ ゲームの一覧</button><div class="intro" style="${SJ.wall(g.mon)}"><canvas data-mon="${g.mon}" data-sing="1"></canvas></div><div class="card center"><h1>${g.name}</h1><p class="lead center"><b>${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${k === 'fast' ? '実音と楽譜の音' : U.keyName(U.fifths())}</p>${SJ.steps(g.how)}
       ${g.guide ? `<div class="seg" role="radiogroup" aria-label="手本">${[[1, '手本あり'], [0, '手本なし']].map(([v, t]) => `<button role="radio" aria-checked="${!!U.st.guide === !!v}" data-guide="${v}">${t}</button>`).join('')}</div><p class="sub">手本なしは、コインが1.5倍になります。</p>` : ''}
       <button class="go" data-start="${k}">始める</button><p class="sub center">${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</p></div>`, 'stage'); SJ.paintAll(U.$('#app'));
   }

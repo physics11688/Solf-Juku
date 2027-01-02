@@ -6,9 +6,10 @@ globalThis.SJ = globalThis.SJ || {};
   function omr(msg, transfer, tell) { const w = new Worker('js/omr.js'); return { stop: () => w.terminate(), done: new Promise((ok, no) => { w.onmessage = ({ data }) => { if (data.error) { w.terminate(); no(Error(data.error)); } else if (data.result) { w.terminate(); ok(data); } else tell(data); }; w.onerror = () => { w.terminate(); no(Error('read')); }; w.postMessage({ ...msg, id: 1 }, transfer); }) }; }
   const keyOpts = v => [0, 1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6].map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${k ? (k > 0 ? '♯' : '♭') + Math.abs(k) + 'つ' : 'なし'}</option>`).join('');
 
+  const SING = '歌って採点<small>楽譜を見て通して歌う</small>';
   SJ.scoreDesk = el => {
     const s = U.st.scores;
-    el.innerHTML = `<h2 class="title">楽譜</h2><p class="lead">曲を選ぶと、手本を聴いたり、歌って採点したりできます。</p>
+    el.innerHTML = `<h2 class="title">楽譜</h2><p class="lead">曲を選ぶか、写真で読み取ると、手本を聴く・まねして歌う・通して歌って採点する、ができます。</p>
       <label class="go file">楽譜の写真を読み取る<input type="file" accept="image/*" id="photo"></label><p class="sub center">印刷された、1声部の五線譜に対応。写真は端末の中だけで処理し、どこにも送りません。最初の1回だけ、読み取り用のデータ（約70MB）を受け取るので、Wi-Fiがおすすめです。</p>
       ${s.length ? `<h2>読み取った楽譜</h2><ul class="songs">${s.map((x, i) => `<li><button data-mine="${i}"><b>${esc(x.title)}</b><small>${x.items.filter(n => n.type === 'note').length}音</small></button></li>`).join('')}</ul>` : ''}
       <h2>収録曲</h2><ul class="songs">${SJ.SONGS.map(x => `<li><button data-song="${x.id}"><b>${x.title}</b>${U.st.best['song-' + x.id] ? `<span class="best r${U.st.best['song-' + x.id].rank}">${U.st.best['song-' + x.id].rank}</span>` : ''}</button></li>`).join('')}</ul><p class="sub center">写真の読み取りには homr のモデルを使っています（CC BY-SA 4.0）。<br>Uses homr (<a href="https://github.com/liebharc/homr" target="_blank" rel="noopener">https://github.com/liebharc/homr</a>), licensed under AGPL-3.0</p>`;
@@ -90,7 +91,7 @@ globalThis.SJ = globalThis.SJ || {};
   }
   function page(score, editing = false) {
     U.end(); A.micOff(); let sel = -1, marks = {}, undo = [], drawn, names = true, guide = false, r = null;
-    U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div id="acts"><button class="go" id="pPlay">お手本</button><div class="row main"><button id="pSing">歌って採点</button><button id="pFight">この曲でライブ</button></div><label class="check chord"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音を鳴らす</label><p id="say" class="say" aria-live="polite"></p></div><div class="sheet" id="sheet"></div>
+    U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div id="acts"><button class="go" id="pPlay">お手本<small>聴く・2小節ずつまねして歌う</small></button><div class="row main"><button id="pSing">${SING}</button><button id="pFight">この曲でライブ<small>流れてくる音符を歌う</small></button></div><label class="check chord"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音を鳴らす</label><p id="say" class="say" aria-live="polite"></p></div><div class="sheet" id="sheet"></div>
       <div id="tools"></div>
       <div class="card flat">${tempoBox(score)}
       <label class="check"><input type="checkbox" id="names" checked>階名を書く</label>
@@ -115,7 +116,7 @@ globalThis.SJ = globalThis.SJ || {};
         if (d.e === 'up' || d.e === 'down' || d.acc) blip(sel); };
     }
     const rows = () => { const t = SJ.timeline(score, U.inst().shift), u = 60 / score.tempo, up = U.voiceShift(t.filter(x => x.type === 'note').map(x => x.concert)); return t.map(x => ({ ...x, concert: x.concert === undefined ? undefined : x.concert + up, t0: x.start * u, t1: (x.start + x.beats) * u })); };
-    const busy = on => { $('#pSing').textContent = on ? '止める' : '歌って採点'; $('#pPlay').hidden = $('#pFight').hidden = on; $('#acts').classList.toggle('deck', on); document.querySelectorAll('.tempo input,.tempo button').forEach(x => x.disabled = on); };
+    const busy = on => { $('#pSing').innerHTML = on ? '止める' : SING; $('#pPlay').hidden = $('#pFight').hidden = on; $('#acts').classList.toggle('deck', on); document.querySelectorAll('.tempo input,.tempo button').forEach(x => x.disabled = on); };
     const stop = () => { U.end(); A.micOff(); r = null; busy(false); $('#say').textContent = ''; const c = $('#cursor'); c?.setAttribute('x1', -9); c?.setAttribute('x2', -9); };
     const perform = U.guard(async () => {
       const list = rows(); if (!list.some(x => x.type === 'note')) throw Error('音符がありません。「音を直す」から足してください。');

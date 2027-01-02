@@ -19,7 +19,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   SJ.readDesk = el => { SJ.warmBand();
     const i = U.inst(), s = src(), tip = SJ.readTip(s, i), f = SJ.transposeKey(SJ.transposeKey(U.fifths(), -i.shift), s.shift), t0 = SJ.tonicMidiNear(f, s.base), scale = SJ.readAs({ clef: s.clef, fifths: f, items: Array.from({ length: 8 }, (_, x) => ({ type: 'note', d: SJ.degreeNote(t0, f, x).d, acc: null, dur: 1 })) }, s, i);
-    el.innerHTML = `${U.drills()}<p class="lead">ほかの楽器の譜面を見て、${i.name.split('／')[0]}のドレミですぐ読む練習です。</p>
+    el.innerHTML = `${U.drills()}<p class="lead">ほかの楽器の譜面が出ます。${i.name.split('／')[0]}で同じ音を出すなら何の音か、自分のドレミで答えます。</p>
       <h3>読む譜面</h3><div class="from" role="radiogroup" aria-label="読む譜面">${sources().map(x => `<button role="radio" aria-checked="${x === s}" data-from="${x.id}"><b>${x.name}</b><small>${x.who}</small></button>`).join('')}</div>
       <div class="tip"><b>読みかたのコツ</b><p>${tip.step ? `いつもの${CLEF[i.clef]}のつもりで読み、<em>${Math.abs(tip.step) + 1}度${tip.step > 0 ? '上' : '下'}</em>の音にする。` : `いつもの${CLEF[i.clef]}のつもりで、<em>同じ位置のまま</em>読める。`}${tip.keys ? `調号は、${tip.keys > 0 ? `♯を${tip.keys}つ増やす（♭なら${tip.keys}つ減らす）` : `♭を${-tip.keys}つ増やす（♯なら${-tip.keys}つ減らす）`}。` : ''}</p><div class="sheet">${sheet(scale.from, { names: true, labels: scale.labels, s: 8 })}</div><p class="sub">音符の下は、自分の楽譜での読みです。</p></div>
       <h3>練習する</h3>${U.pace()}<div class="levels">${Object.entries(LEVELS).map(([n, [t, d]]) => `<button data-read="${n}"><em>${n}</em><span><b>${t}</b><small>${d}</small>${U.st.reads?.[key(n)] ? `<small class="fast">最速 1音${U.st.reads[key(n)].toFixed(1)}秒</small>` : ''}</span>${U.stars(U.starOf(key(n)))}</button>`).join('')}</div>

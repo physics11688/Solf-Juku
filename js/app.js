@@ -28,8 +28,8 @@ globalThis.SJ = globalThis.SJ || {};
   // ---------- 入口。下のタブで5つに分け、ホームには次にやることを1つだけ大きく出す
   const MODES = { echo: ['手本あり', '毎回、手本を聴いてから歌う'], tonic: ['主音だけ', '毎回、主音だけを聴いて歌う'], cold: ['手本なし', '主音が鳴るのは最初の1回だけ'] };
   const TABS = { home: ['ホーム', 'M3 11L12 3l9 8M6 9v11h12V9'], practice: ['練習', 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8'], sing: ['ライブ', 'M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z'], game: ['ゲーム', 'M7 8h10a5 5 0 0 1 0 10c-2 0-3-2-5-2s-3 2-5 2A5 5 0 0 1 7 8M8 11v4M6 13h4M16 13h.01'], score: ['楽譜', 'M9 18V5l10-2v13M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0M19 16a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0'] };
-  // 練習の種類：[名前, 何をするか（1行）, マイクを使うか]
-  const DRILLS = { lesson: ['歌う練習', '楽譜の音を声に出す', true], ear: ['聴きとり', '鳴った音を当てる', false], quiz: ['実音クイズ', '実音を自分の音に直す', false], read: ['移調クイズ', '他の楽器の譜面を読む', false] };
+  // 練習の種類：[名前, 何が出て何をするか（1行）, マイクを使うか]
+  const DRILLS = { lesson: ['歌う練習', '楽譜を見て、その高さで歌う', true], ear: ['聴きとり', '聴いた音が、自分のドレミで何か当てる', false], quiz: ['実音クイズ', '合奏で言われる実音を、自分のドレミに直す', false], read: ['移調クイズ', '他の楽器の譜面を、自分のドレミで読む', false] };
   // 一覧の左に置く「出されるもの → 答えるもの」。言葉で説明するより、問題の形を見せる
   const icon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`, SPEAKER = 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', NOTE = 'M9 18V5l8-2v4l-8 2M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0';
   const sample = k => { const from = SJ.reading.sources()[0];
@@ -63,6 +63,8 @@ globalThis.SJ = globalThis.SJ || {};
   }
   const starOf = k => { const b = st.best[k]; return b ? b.rate >= .9 ? 3 : b.rate >= .75 ? 2 : 1 : 0; };
   const lessonList = kind => { const got = SJ.LESSONS.map(l => starOf(kind + l.id)), next = got.findIndex(n => !n), sum = got.reduce((a, b) => a + b, 0); return `<p class="total"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.600 7 .8-5.200 4.800 1.400 7L12 17.700 5.800 21.200l1.400-7L2 9.400l7-.8z"/></svg><b>${sum}</b> / 24${sum === 24 ? '　完全制覇' : ''}</p><ol class="stages">${SJ.LESSONS.map((l, k) => `<li><button data-lesson="${l.id}" class="${k === next ? 'next' : ''}" style="--c:${SJ.INKS[k][1]}"><em>${l.id}</em><canvas data-mon="${k}" data-sing="${got[k] ? 1 : 0}"></canvas><b>${l.title}</b><small>${l.note}</small>${stars(got[k])}</button></li>`).join('')}</ol>`; };
+  // 遊びかたを、順番のある短い文で示す
+  SJ.steps = list => `<ol class="steps">${list.map(x => `<li>${x}</li>`).join('')}</ol>`;
   // パートナーが吹き出しで説明する
   const coach = (mon, text) => `<div class="duel coach" style="${SJ.wall(mon)}"><canvas data-mon="${mon}" data-sing="1"></canvas><p class="talk">${text}</p></div>`;
   const open = id => id === 1 || st.clear[id - 1] || st.clear[id];
@@ -70,21 +72,21 @@ globalThis.SJ = globalThis.SJ || {};
   // 会場の地図
   function deskSing() {
     const L = SJ.LIVES, now = L.findLast(l => open(l.id)).id;
-    const wall = L.find(l => !open(l.id))?.id; $('#desk').innerHTML = `<h2 class="title">ライブ</h2><p class="lead">パートナーが歌った1小節を、そのまま歌い返します。成功すると次の会場が開きます。</p><ol class="map">${L.map(l => `<li class="${open(l.id) ? '' : 'lock'} ${l.id === now ? 'here' : ''}"><button data-stage="${l.id}" ${open(l.id) ? '' : 'disabled'}><canvas data-mon="${l.id - 1}" data-lock="${open(l.id) ? 0 : 1}"></canvas><span><small>${l.venue}</small><b>${open(l.id) ? l.title : '？？？'}</b>${open(l.id) ? stars(st.clear[l.id] || 0) : l.id === wall ? '<small>前のライブを成功させると開く</small>' : ''}</span></button></li>`).join('')}</ol>`;
+    const wall = L.find(l => !open(l.id))?.id; $('#desk').innerHTML = `<h2 class="title">ライブ</h2><p class="lead">伴奏に乗って、パートナーの1小節を、次の1小節で歌い返します。譜面は最初から見えるので、覚えなくて大丈夫。成功すると次の会場が開きます。</p><ol class="map">${L.map(l => `<li class="${open(l.id) ? '' : 'lock'} ${l.id === now ? 'here' : ''}"><button data-stage="${l.id}" ${open(l.id) ? '' : 'disabled'}><canvas data-mon="${l.id - 1}" data-lock="${open(l.id) ? 0 : 1}"></canvas><span><small>${l.venue}</small><b>${open(l.id) ? l.title : '？？？'}</b>${open(l.id) ? stars(st.clear[l.id] || 0) : l.id === wall ? '<small>前のライブを成功させると開く</small>' : ''}</span></button></li>`).join('')}</ol>`;
   }
-  const modes = note => `<h3>手本</h3><div class="seg" role="radiogroup" aria-label="手本の量">${Object.entries(MODES).map(([k, v]) => `<button role="radio" aria-checked="${st.mode === k}" data-mode="${k}">${v[0]}</button>`).join('')}</div><p class="sub" id="modeNote">${note[st.mode]}</p>`;
+  const modes = (note, first) => `<h3>手本</h3><div class="seg" role="radiogroup" aria-label="手本の量">${Object.entries(MODES).map(([k, v]) => `<button role="radio" aria-checked="${st.mode === k}" data-mode="${k}">${k === 'tonic' && first || v[0]}</button>`).join('')}</div><p class="sub" id="modeNote">${note[st.mode]}</p>`;
   const MODE_LESSON = Object.fromEntries(Object.entries(MODES).map(([k, v]) => [k, v[1]]));
   const drills = () => `${back('data-tab="practice"', '練習の一覧')}<h2 class="title">${DRILLS[subject][0]}</h2>`;
-  function deskLesson() { $('#desk').innerHTML = `${drills()}${coach(0, 'カメレオンの色が音符と同じになったら、そのまま伸ばそう。舌が届けば成功。')}${modes(MODE_LESSON)}${lessonList('sing-' + st.mode + '-')}`; SJ.paintAll($('#desk')); }
+  function deskLesson() { $('#desk').innerHTML = `${drills()}${coach(0, '楽譜の音を、その高さで歌おう。カメレオンが音符と同じ色になったら、そのまま伸ばすと成功。')}${modes(MODE_LESSON)}${lessonList('sing-' + st.mode + '-')}`; SJ.paintAll($('#desk')); }
   const earsPick = () => `<h3>音の聴きかた</h3><div class="seg" role="radiogroup" aria-label="音の聴きかた">${[[1, 'イヤホン'], [0, 'スピーカー']].map(([v, t]) => `<button role="radio" aria-checked="${!!st.ears === !!v}" data-ears="${v}">${t}</button>`).join('')}</div><p class="sub" id="earsNote">${EARS[+!!st.ears]}</p>`;
   const EARS = ['歌うあいだだけ伴奏が小さくなります。マイクに向かって、はっきり歌いましょう。', '伴奏がずっと鳴ります。有線だと音のずれが少なくなります。'];
   function stageCard(id) {
     const l = SJ.LIVES[id - 1], f = SJ.transposeKey(l.fifths, inst().shift);
-    frame(`${back('data-tab="sing"', '会場の一覧')}<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center"><b>${inst().name}の${inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${keyName(f)}（実音 ${SJ.concertName(SJ.tonicMidiNear(l.fifths, 60))}）</p><p class="sub how">音符がカメレオンに届いたら、その高さで声を伸ばします。高い声で上、低い声で下に動きます。</p>
-      <button class="go" data-live="${id}">ライブを始める</button>${modes(MODE_GAME)}${earsPick()}</div>`, 'stage'); SJ.paintAll(app());
+    frame(`${back('data-tab="sing"', '会場の一覧')}<div class="intro" style="${SJ.wall(id - 1)}"><canvas data-mon="${id - 1}" data-sing="1"></canvas></div><div class="card center"><small>${l.venue}　♩=${Math.round(l.bpm)}</small><h1>${l.title}</h1><p class="lead center"><b>${inst().name}の${inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${keyName(f)}（実音 ${SJ.concertName(SJ.tonicMidiNear(l.fifths, 60))}）</p>${SJ.steps(['音符が流れてくる。カメレオンに届くまでに、高さを聴いておく', '届いたら、その高さで声を伸ばす。高い声で上、低い声で下に動く', '最後に、盛り上がりのゲージが半分を超えていれば成功'])}
+      <button class="go" data-live="${id}">ライブを始める</button>${modes(MODE_GAME, '最初の音だけ')}${earsPick()}</div>`, 'stage'); SJ.paintAll(app());
   }
-  const MODE_GAME = { echo: 'パートナーが全部歌ってくれる', tonic: 'パートナーが歌うのは、各フレーズの最初の音だけ', cold: '楽譜だけを見て歌う' };
-  function deskEar() { $('#desk').innerHTML = `${drills()}${coach(5, '主音の次に鳴る音は、自分の楽譜でどの音？ マイクは使わないよ。')}${lessonList('ear-')}`; }
+  const MODE_GAME = { echo: 'パートナーが先に全部歌う。まねして歌えばよい', tonic: 'パートナーが歌うのは、各フレーズの最初の音だけ。続きは譜面を見て歌う', cold: 'パートナーは歌わない。最初に主音を聴き、譜面だけを見て歌う' };
+  function deskEar() { $('#desk').innerHTML = `${drills()}${coach(5, 'まず主音、次に問題の音が鳴るよ。2つ目の音が、自分の楽譜でどの音かを選ぼう。')}${lessonList('ear-')}`; }
   // 伴奏の音作りは、選んでいるあいだに裏で済ませておく
   const warm = SJ.warmBand = () => { if (!st.calm) SJ.band?.samples().catch(() => {}); };
   function deskQuiz() { warm();
