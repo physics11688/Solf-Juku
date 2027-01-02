@@ -87,6 +87,7 @@ node tests/browser.cjs /tmp/shots   # 全画面を合成した声で通す（Pla
 node tests/trouble.cjs              # マイク拒否・通信切れ・画面の回転など（Playwright が必要）
 node tests/bleed.cjs                # 伴奏の回り込みと採点（ffmpeg が必要）
 node tests/tones.cjs                # 楽器の音の音程・立ち上がり・音量（Playwright が必要）
+node tests/update.cjs               # 公開した更新が届くか・電波なしで開けるか（Playwright が必要）
 node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音（ffmpeg が必要。録音の入手方法はファイルの先頭）
 ```
 

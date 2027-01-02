@@ -67,7 +67,7 @@ globalThis.SJ = globalThis.SJ || {};
   // score.tempo は四分音符で数えた速さ、score.unit は何の音符で数えるか（1＝四分、1.5＝付点四分、2＝二分）
   const UNITS = [[1, '四分音符'], [1.5, '付点四分'], [2, '二分音符']], LOW = 30, HIGH = 240, bpmOf = s => Math.round(s.tempo / (s.unit || 1));
   const tempoBox = s => `<div class="tempo"><h3>速さ</h3><div class="seg" role="radiogroup" aria-label="数える音符">${UNITS.map(([v, t]) => `<button role="radio" aria-checked="${(s.unit || 1) === v}" data-unit="${v}">${t}</button>`).join('')}</div>
-    <div class="bpm"><button data-step="-1" aria-label="遅くする">−</button><input type="number" inputmode="numeric" id="tempo" aria-label="1分間の拍の数" value="${bpmOf(s)}"><button data-step="1" aria-label="速くする">＋</button></div>
+    <div class="bpm"><button data-step="-1" aria-label="遅くする">−</button><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" id="tempo" aria-label="1分間の拍の数" value="${bpmOf(s)}"><button data-step="1" aria-label="速くする">＋</button></div>
     <div class="row"><button id="tapBeat">たたいて決める</button><button id="hearBeat">速さを聴く</button></div><p class="sub" id="tempoNote" aria-live="polite">楽譜に「♩=92」とあれば、四分音符の92です。</p></div>`;
   function bindTempo(s, save = () => {}) {
     const n = $('#tempo'), unit = () => s.unit || 1, show = () => { n.value = bpmOf(s); };

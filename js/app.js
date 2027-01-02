@@ -115,6 +115,13 @@ globalThis.SJ = globalThis.SJ || {};
   // 歌いやすい高さへ、フレーズごとまとめてオクターブ移す。
   // ＋−のボタン：押すと1回、押し続けると続けて動く
   function hold(b, fn) { let t = 0, held = false; const off = () => clearTimeout(t); b.onpointerdown = () => { held = false; off(); const go = () => { if (!b.isConnected || b.disabled) return; held = true; fn(); t = setTimeout(go, 70); }; t = setTimeout(go, 450); }; b.onpointerup = b.onpointerleave = b.onpointercancel = off; b.oncontextmenu = e => e.preventDefault(); b.onclick = () => { off(); if (held) held = false; else fn(); }; }
+  // ホーム画面から開いたアプリは、閉じたつもりでも前の画面が残る。戻ってきたら新しい版を確かめ、ホームにいるときだけ開き直す
+  function keepFresh() {
+    let asked = false, fresh = false; const swap = () => { if (fresh && !document.hidden && !run && $('.today4')) location.reload(); };
+    const reg = navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => null), had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (asked && had) { fresh = true; swap(); } });
+    document.addEventListener('visibilitychange', async () => { if (document.hidden) return; swap(); asked = true; (await reg)?.update().catch(() => {}); });
+  }
   function voiceShift(midis) { if (st.voice === 'real' || !midis.length) return 0; const m = midis.reduce((a, b) => a + b, 0) / midis.length; return 12 * Math.round(((st.voice === 'low' ? 53 : 65) - m) / 12); }
   const weakness = m => { const n = st.notes[inst().id + m]; return n ? n.miss * 1.5 / n.n + Math.max(0, n.abs / n.n - 15) / 15 : 0; };
   function remember(m, cents) { const k = inst().id + m, n = st.notes[k] ||= { n: 0, abs: 0, sum: 0, miss: 0 }; if (n.n > 30) for (const q in n) n[q] *= .7; n.n++; if (cents === null) n.miss++; else { n.abs += Math.abs(cents); n.sum += cents; } }
@@ -217,5 +224,5 @@ globalThis.SJ = globalThis.SJ || {};
     else if (d.mode) { st.mode = d.mode; save(); if (subject === 'lesson') { deskLesson(); return; } document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#modeNote').textContent = MODE_GAME[d.mode]; } else if (d.voice) { st.voice = d.voice; save(); document.querySelectorAll('[data-voice]').forEach(x => x.setAttribute('aria-checked', x === b)); }
     else if (d.lesson) (subject === 'ear' ? ear : SJ.arcade.sing)(SJ.LESSONS[d.lesson - 1]); else if (d.calm !== undefined) { st.calm = !!d.calm; save(); document.querySelectorAll('[data-calm]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#paceNote').textContent = PACE[+st.calm]; } else if (d.quiz) st.calm ? quiz() : SJ.groove.quiz('quiz', '移調クイズ', 1); else if (d.german) st.calm ? german() : SJ.groove.quiz('german', 'ドイツ音名クイズ', 4); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && run) { end(); A.micOff(); if (run === null && app().classList.contains('play')) { home(); toast('画面を離れたので、練習を止めました。'); } } });
-  Object.assign(SJ, { boot: () => { A.a4 = st.a4; SJ.look = SJ.play.look(st); SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, hold, inst, fifths, settle, result, tell, stamp, keyName, makers, pace, earsPick, drills, duel, scoreBar, stars, starOf, shuffle, gain, get st() { return st; }, get run() { return run; } } });
+  Object.assign(SJ, { keepFresh, boot: () => { A.a4 = st.a4; SJ.look = SJ.play.look(st); SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, hold, inst, fifths, settle, result, tell, stamp, keyName, makers, pace, earsPick, drills, duel, scoreBar, stars, starOf, shuffle, gain, get st() { return st; }, get run() { return run; } } });
 })();
