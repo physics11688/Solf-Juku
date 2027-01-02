@@ -1,8 +1,9 @@
 // 楽譜写真の読み取り（印刷された単旋律の五線譜用）。端末内だけで動き、画像は外へ送らない。
-// 手順：二値化 → 傾き補正 → 五線を追跡 → 1段ずつまっすぐに伸ばす → 符頭・符幹・旗・臨時記号・休符・小節線。
+// 手順：二値化 → 傾き補正 → 五線を追跡 → 1段ずつまっすぐに伸ばす（ここまで自作） → 学習済みモデル homr が記号の列に直す（omr/）
+// → 調号・タイ・三連符・長い休みを整理して楽譜データにする。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
-  const STRICT = .46, S = 16, TOP = 6 * S, ROWS = 16 * S; // 伸ばした画像では五線の間隔=16px、第5線=TOP
+  const W = 1280, H = 256; // モデルに渡す1段の画像の大きさ。五線の真ん中が y=128
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const med = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 
@@ -50,11 +51,21 @@ globalThis.SJ = globalThis.SJ || {};
   }
   function sample(g, w, X, Y) { const x = X | 0, y = Y | 0, fx = X - x, fy = Y - y, i = y * w + x; return (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy; }
 
+  // 細い横線らしさ。上下の少し離れた所より暗いぶんを、紙の明るさで割る。白黒に切り分けないので薄い五線も残る
+  function ridge(g, w, h, space) {
+    const k = Math.max(2, Math.round(space * .36)), R = new Float32Array(w * h);
+    for (let i = k * w; i < (h - k) * w; i++) { const a = g[i - k * w], b = g[i + k * w], m = a < b ? a : b; if (g[i] < m) R[i] = (m - g[i]) / (a > b ? a : b); }
+    return R;
+  }
   // 縦に細長く区切った帯ごとに5本線を探し、隣の帯へつなぐ。紙の反りに追従できる。
-  function findStaves(thin, w, h, space) {
+  function findStaves(thin, w, h, space) { // thin は ridge の結果
     const sw = Math.max(16, Math.round(space * 3)), strips = [];
+    // 帯ごとの横の平均。いちばん濃い線たちの強さを1とする
+    const mean = (x0, n) => { const P = new Float32Array(h); for (let y = 0; y < h; y++) { let s = 0; for (let x = x0; x < x0 + n; x++) s += thin[y * w + x]; P[y] = s / n; } return P; };
+    const tops = []; for (let x0 = 0; x0 + sw <= w; x0 += sw) { const P = mean(x0, sw).sort(); tops.push(P[Math.floor(h * .97)], P[Math.floor(h * .985)]); } const unit = Math.max(.012, tops.sort((a, b) => a - b)[Math.floor(tops.length * .6)]);
+    const strong = (x0, n) => mean(x0, n).map(v => Math.min(1, v / unit));
     for (let x0 = 0; x0 + sw <= w; x0 += sw) {
-      const P = new Float32Array(h); for (let y = 0; y < h; y++) { let s = 0; for (let x = x0; x < x0 + sw; x++) s += thin[y * w + x]; P[y] = s / sw; }
+      const P = strong(x0, sw);
       const M = P.map((v, y) => Math.min(1, v + .5 * Math.max(P[y - 1] || 0, P[y + 1] || 0)));
       const hits = [];
       for (let y = 2; y < h - space * 4 - 2; y++) for (let sc = .92; sc <= 1.081; sc += .02) {
@@ -71,209 +82,103 @@ globalThis.SJ = globalThis.SJ || {};
         let b = null, bd = 1e9; for (const c of chains) { const e = c.at(-1), gap = i - e.i; if (gap > 7 || gap < 1 || used.has(c)) continue; const prev = c.length > 3 ? (e.y - c.at(-4).y) / (e.i - c.at(-4).i) * gap : 0, dd = Math.abs(q.y - e.y - prev); if (dd < space * (.3 + .1 * gap) && dd < bd) { bd = dd; b = c; } }
         q.i = i; if (b) { b.push(q); used.add(b); } else { const c = [q]; chains.push(c); used.add(c); }
       } });
-    return chains.filter(c => c.length >= 5 && (c.at(-1).i - c[0].i) * sw > w * .22 && c.length > (c.at(-1).i - c[0].i) * .5).map(c => {
+    // 1本ずれて重なったものは、よく合うほうだけ残す
+    const total = c => c.reduce((a, q) => a + q.v, 0), good = chains.filter(c => c.length >= 5 && (c.at(-1).i - c[0].i) * sw > w * .12 && c.length > (c.at(-1).i - c[0].i) * .5).sort((a, b) => total(b) - total(a)), only = [];
+    for (const c of good) if (!only.some(o => c.some(q => o.some(p => Math.abs(p.i - q.i) < 2 && Math.abs(p.y - q.y) < space * 3)))) only.push(c);
+    return only.map(c => {
       // 1本だけ外れた帯をならす。
       const pts = c.map((q, i) => { const n = c.slice(Math.max(0, i - 2), i + 3); return { x: q.x, y: med(n.map(v => v.y)) * .5 + clamp(q.y, med(n.map(v => v.y)) - 1.5, med(n.map(v => v.y)) + 1.5) * .5, sp: med(n.map(v => v.sp)) }; });
-      return { pts, x0: Math.max(0, pts[0].x - sw), x1: Math.min(w - 1, pts.at(-1).x + sw) };
-    }).sort((a, b) => a.pts[a.pts.length >> 1].y - b.pts[b.pts.length >> 1].y);
+      // 音部記号のあたりは線が途切れて見えるので、両端は条件をゆるめて外へたどる
+      const cover = (x, y, s5) => { const a = Math.round(x - sw / 4), b = Math.round(x + sw / 4); if (a < 0 || b >= w) return 0; let n = 0; for (let k = 0; k < 5; k++) { const Y = Math.round(y + k * s5); if (Y < 1 || Y > h - 2) return 0; let c = 0; for (let X = a; X < b; X++) c += Math.max(thin[Y * w + X], thin[(Y - 1) * w + X], thin[(Y + 1) * w + X]); if (c > (b - a) * unit * .75) n++; } return n; };
+      const walk = (dir, to) => { const e = dir < 0 ? pts[0] : pts.at(-1), q = dir < 0 ? pts[Math.min(3, pts.length - 1)] : pts[Math.max(0, pts.length - 4)], slope = (e.y - q.y) / (e.x - q.x || 1); let y = e.y, far = e.x, miss = 0; const add = [];
+        for (let x = e.x + dir * sw / 2; x > 0 && x < w && (to === undefined ? miss < 4 : x > to - sw / 4); x += dir * sw / 2) { y += slope * dir * sw / 2; let bn = 0, bd = 0; for (let d = 0; d <= space * .35; d++) for (const t of d ? [d, -d] : [0]) { const n = cover(x, y + t, e.sp); if (n > bn) { bn = n; bd = t; } } if (bn >= 3) { y += bd; miss = 0; far = x; add.push({ x, y, sp: e.sp }); } else { miss++; if (to !== undefined) add.push({ x, y, sp: e.sp }); } } dir < 0 ? pts.unshift(...add.reverse()) : pts.push(...add); return far; };
+      const x0 = walk(-1), x1 = walk(1); return { pts, walk, x0: Math.max(0, x0 - sw / 2), x1: Math.min(w - 1, x1 + sw / 2) };
+    }).map((s, _, all) => { const L = Math.min(...all.map(q => q.x0)); if (s.x0 > L + 1) { s.walk(-1, L); s.x0 = L; } return s; }) // 左端は、いちばん左まで追えた段にそろえる
+    .sort((a, b) => a.pts[a.pts.length >> 1].y - b.pts[b.pts.length >> 1].y);
   }
   function at(st, x) { const p = st.pts; let i = 1; while (i < p.length - 1 && p[i].x < x) i++; const a = p[i - 1], b = p[i], t = (x - a.x) / (b.x - a.x); return { y: a.y + (b.y - a.y) * t, sp: a.sp + (b.sp - a.sp) * clamp(t, 0, 1) }; }
 
-  function rectify(g, w, h, st, thickIn) {
-    const sp = med(st.pts.map(p => p.sp)), W = Math.round((st.x1 - st.x0) * S / sp), img = new Uint8Array(W * ROWS);
-    for (let x = 0; x < W; x++) { const X = clamp(st.x0 + x * sp / S, 0, w - 1.01), q = at(st, X); for (let y = 0; y < ROWS; y++) { const Y = q.y + (y - TOP) * q.sp / S; img[y * W + x] = Y < 0 || Y > h - 1.01 ? 255 : sample(g, w, X, Y); } }
-    const b = binarize(img, W, ROWS, S * 7, .13, 9);
-    // 伸ばしたあとに、5本の線の位置を列ごとに微調整する。
-    const near = Math.max(4, Math.round(S * .3)), prof = new Int32Array(W), step = S * 2;
-    const shifts = []; for (let c = 0; c < W; c += step) { let bv = -1, bs = 0; for (let d = -near; d <= near; d++) { let v = 0; for (let k = 0; k < 5; k++) for (let x = Math.max(0, c - step); x < Math.min(W, c + step); x++) v += b[(TOP + k * S + d) * W + x]; v -= Math.abs(d) * .5; if (v > bv) { bv = v; bs = d; } } shifts.push(bs); }
-    for (let x = 0; x < W; x++) { const f = x / step, i = Math.min(shifts.length - 1, f | 0), j = Math.min(shifts.length - 1, i + 1), m = q => med(shifts.slice(Math.max(0, q - 1), q + 2)); prof[x] = Math.round(m(i) + (m(j) - m(i)) * (f - i)); }
-    const b2 = binarize(img, W, ROWS, S * 7, .13, 9, STRICT), B = new Uint8Array(W * ROWS), N = new Uint8Array(W * ROWS);
-    for (let x = 0; x < W; x++) for (let y = 0; y < ROWS; y++) { const q = y + prof[x]; if (q >= 0 && q < ROWS) { B[y * W + x] = b[q * W + x]; N[y * W + x] = b2[q * W + x] & b[q * W + x]; } }
-    // 線の太さ
-    const T = []; for (let x = 0; x < W; x += 3) for (let k = 0; k < 5; k++) { let y = TOP + k * S, n = 0; if (!B[y * W + x]) continue; let a = y, c = y; while (a > 0 && B[(a - 1) * W + x]) a--; while (c < ROWS - 1 && B[(c + 1) * W + x]) c++; n = c - a + 1; if (n < S * .6) T.push(n); }
-    const thick = T.length ? med(T) : Math.max(2, Math.round(thickIn * S / sp));
-    for (let x = 0; x < W; x++) for (let k = 0; k < 5; k++) { let y = TOP + k * S, f = -1; for (const d of [0, 1, -1, 2, -2]) if (N[(y + d) * W + x]) { f = y + d; break; } if (f < 0) continue; let a = f, c = f; while (N[(a - 1) * W + x]) a--; while (N[(c + 1) * W + x]) c++; if (c - a + 1 <= thick + 2) for (let q = a; q <= c; q++) N[q * W + x] = 0; }
-    // 加線も同じように消す。白い符頭の穴をふさがないため。
-    for (const k of [-5, -4, -3, -2, -1, 5, 6, 7, 8]) { const y0 = TOP + k * S; if (y0 < 4 || y0 > ROWS - 5) continue;
-      const on = new Uint8Array(W); for (let x = 0; x < W; x++) for (let d = -2; d <= 2; d++) if (B[(y0 + d) * W + x]) on[x] = 1;
-      for (let x = 0; x < W;) { if (!on[x]) { x++; continue; } const s = x; while (x < W && on[x]) x++; if (x - s < S * 1.25 || x - s > S * 4) continue;
-        for (let q = s; q < x; q++) { let f = -1; for (const d of [0, 1, -1, 2, -2]) if (N[(y0 + d) * W + q]) { f = y0 + d; break; } if (f < 0) continue; let a = f, c = f; while (a > 0 && N[(a - 1) * W + q]) a--; while (c < ROWS - 1 && N[(c + 1) * W + q]) c++; if (c - a + 1 <= thick + 3) for (let t = a; t <= c; t++) N[t * W + q] = 0; } } }
-    return { B, N, W, thick, sp, toImage: (x, y) => { const X = st.x0 + x * sp / S, q = at(st, X); return { x: X, y: q.y + (y + prof[clamp(Math.round(x), 0, W - 1)] - TOP) * q.sp / S }; } };
-  }
-
-  const core = [], ring = [];
-  for (let y = -6; y <= 6; y++) for (let x = -9; x <= 9; x++) { const a = -.42, u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a), r = (u / 8.2) ** 2 + (v / 5.4) ** 2; if (r <= 1) core.push([x, y]); }
-  for (let i = 0; i < 24; i++) ring.push([Math.cos(i * Math.PI / 12), Math.sin(i * Math.PI / 12)]);
-
-  function readStaff(R, opt) {
-    const { B, N, W } = R, px = (M, x, y) => x < 0 || y < 0 || x >= W || y >= ROWS ? 0 : M[y * W + x];
-    // ---- 縦線
-    const colRuns = x => { const out = []; let s = -1, gap = 0, last = 0; for (let y = 0; y <= ROWS; y++) { const v = y < ROWS && (px(B, x, y)); if (v) { if (s < 0) s = y; last = y; gap = 0; } else if (s >= 0 && (++gap > 2 || y === ROWS)) { out.push([s, last]); s = -1; gap = 0; } } return out; };
-    const runs = Array.from({ length: W }, (_, x) => colRuns(x));
-    const strokes = []; // 長い縦の線（符幹・小節線・臨時記号）
-    for (let x = 0; x < W; x++) for (const [a, b] of runs[x]) { if (b - a < S * 1.5) continue; const p = strokes.find(q => q.x1 >= x - 1 && Math.min(q.b, b) - Math.max(q.a, a) > Math.min(q.b - q.a, b - a) * .6 && x - q.x0 < S * .6); if (p) { p.x1 = x; if (b - a > p.b - p.a) { p.a = a; p.b = b; } } else strokes.push({ x0: x, x1: x, a, b }); }
-    for (const s of strokes) { s.x = (s.x0 + s.x1) / 2; s.len = (s.b - s.a) / S; }
-    // ---- 小節線
-    const bars = strokes.filter(s => Math.abs(s.a - TOP) < S * .45 && Math.abs(s.b - TOP - 4 * S) < S * .45 && s.x1 - s.x0 < S * .8);
-
-    // ---- 読み始め：音部記号と調号のぶんを飛ばす
-    let start = S * 1.2, seen = false; // 左端の余白
-    for (let x = 0, n = 0; x < S * 8; x++) { let ink = 0; for (let y = TOP; y < TOP + 4 * S; y++) ink += px(N, x, y); if (ink > S * .5 && !bars.some(b => Math.abs(b.x - x) < S * .5)) { if (++n > 2) { start = x; seen = true; break; } } else n = 0; }
-    const nk = Math.abs(opt.fifths || 0);
-    let skip = start + (seen ? S * (opt.clef === 'bass' ? 3.1 : 3) : S * 3) + nk * S * (opt.fifths > 0 ? 1.02 : .92) + (nk ? S * .6 : 0);
-
-    // 拍子記号：五線の高さいっぱいに並ぶ、2つ重なった数字
-    const early = components(N, W).filter(c => c.cx > skip - S && c.x0 < skip + S * 3 && c.w > S * .7 && c.w < S * 2.3 && c.y0 > TOP - S * .4 && c.y1 < TOP + S * 4.4);
-    const full = early.find(c => c.h > S * 3.4) || early.find(c => c.h > S * 1.5 && c.h < S * 2.3 && c.cy < TOP + S * 2 && early.some(e => e !== c && e.h > S * 1.5 && e.h < S * 2.3 && e.cy > TOP + S * 2 && Math.abs(e.cx - c.cx) < S * .7));
-    if (full && !strokes.some(s => s.x > full.x0 - 2 && s.x < full.x1 + 2 && s.x1 - s.x0 < S * .35 && s.len > 2.6 && !bars.includes(s))) skip = full.x1 + 3;
-
-    // ---- 塗りつぶしの符頭
-    const cand = [];
-    for (let y = S; y < ROWS - S; y++) for (let x = Math.round(skip); x < W - 8; x++) {
-      if (!B[y * W + x] || !px(B, x - 4, y + 1) || !px(B, x + 4, y - 1)) continue;
-      let v = 0; for (const [a, b] of core) v += px(N, x + a, y + b); v /= core.length; if (v < .86) continue;
-      let l = x, r = x; for (const yy of [y - 3, y + 3]) { let a = x, c = x; while (x - a < S * 2 && px(N, a - 1, yy)) a--; while (c - x < S * 2 && px(N, c + 1, yy)) c++; l = Math.min(l, a); r = Math.max(r, c); }
-      if (r - l > S * 1.95) continue;
-      // 上下に黒が続くもの（太い縦棒など）は符頭ではない。
-      let up = 0, dn = 0; for (let d = -4; d <= 4; d++) { up += px(N, x + d, y - 12); dn += px(N, x + d, y + 12); } if (up > 6 || dn > 6) continue;
-      // 両脇にも黒が続いていれば、斜めの連桁の一部。
-      const side = k => { for (let d = -11; d <= 11; d++) if (px(N, x + k, y + d)) return 1; return 0; }; if (side(-15) && side(15)) continue;
-      cand.push({ x, y, v });
-    }
-    cand.sort((a, b) => b.v - a.v);
-    const heads = [];
-    for (const c of cand) { const g = heads.find(q => Math.abs(q.x - c.x) < S * .95 && Math.abs(q.y - c.y) < S * .8); if (g) { if (c.v > g.v - .03) { g.sx += c.x; g.sy += c.y; g.n++; } } else heads.push({ ...c, sx: c.x, sy: c.y, n: 1, fill: true }); }
-    for (const q of heads) { q.x = q.sx / q.n; q.y = q.sy / q.n; }
-
-    // ---- 白い符頭：中心から放射状に見て、輪で囲まれているか
-    const hollow = [];
-    for (let y = S; y < ROWS - S; y++) for (let x = Math.round(skip); x < W - 8; x++) {
-      if (N[y * W + x] || px(N, x - 2, y) || px(N, x + 2, y)) continue;
-      // まず真横だけを見て、明らかに違う場所を早く捨てる。
-      let qa = 2, qb = 2; while (qa < 20 && !N[y * W + Math.min(W - 1, x + qa)]) qa++; if (qa > 17) continue; while (qb < 20 && !N[y * W + Math.max(0, x - qb)]) qb++; if (qb > 17 || Math.abs(qa - qb) > S * .35) continue;
-      const ds = []; let miss = 0, viaLine = 0;
-      for (const [c, s] of ring) { let d = 2, hit = 0; for (; d < S * 1.15; d++) { const X = Math.round(x + c * d), Y = Math.round(y + s * d); if (px(N, X, Y)) { hit = 1; break; } if (Math.abs(s) > .5 && d > 3 && isLine(X, Y)) { hit = 1; viaLine++; break; } } if (hit) ds.push(d); else { ds.push(S); miss++; } }
-      if (miss > 3) continue;
-      const wid = ds[0] + ds[12], hei = ds[6] + ds[18];
-      if (wid < S * .38 || wid > S * 1.45 || hei > S * 1.05 || hei < S * .3) continue;
-      if (Math.abs(ds[0] - ds[12]) > S * .35 || Math.abs(ds[6] - ds[18]) > S * .3) continue;
-      // 輪の外側は白いはず
-      let l = x + ds[0], r = x - ds[12]; while (l < x + S * 1.6 && px(N, Math.round(l), y)) l++; while (r > x - S * 1.6 && px(N, Math.round(r), y)) r--;
-      const outer = l - r; if (outer < S * 1.02 || outer > S * 2.4) continue;
-      if (wid < S * .55 && outer < S * 1.4) continue;
-      // 五線に重なって輪の上下が消えている場合は、左右の壁が縦に長く続かないことを確かめる。
-      if (viaLine) { let tall = 0; for (const X of [x + ds[0] + 1, x - ds[12] - 1]) for (const d of [-14, 14]) tall += px(N, Math.round(X), y + d); if (tall > 1 || viaLine > 14) continue; miss += viaLine * .1; }
-      hollow.push({ x: (l + r) / 2, y, v: 24 - miss - Math.abs(ds[0] - ds[12]) * .3 - Math.abs(ds[6] - ds[18]) * .5, outer, via: viaLine });
-    }
-    function isLine(X, Y) { const k = Math.round((Y - TOP) / S); return k >= 0 && k <= 4 && Math.abs(Y - TOP - k * S) <= 1 && px(B, X, Y); }
-    hollow.sort((a, b) => b.v - a.v); const white = [];
-    for (const c of hollow) { const g = white.find(q => Math.abs(q.x - c.x) < S && Math.abs(q.y - c.y) < S * .8); if (g) { if (c.v > g.v - 2) { g.sx += c.x; g.sy += c.y; g.so += c.outer; g.n++; } } else if (!heads.some(q => Math.abs(q.x - c.x) < S * .9 && Math.abs(q.y - c.y) < S * .8)) white.push({ ...c, sx: c.x, sy: c.y, so: c.outer, n: 1 }); }
-    for (const q of white) { q.x = q.sx / q.n; q.y = q.sy / q.n; q.outer = q.so / q.n; }
-
-    // ---- 符幹
-    const stemOf = h => {
-      let best = null;
-      for (const s of strokes) { if (s.x1 - s.x0 > S * .55 || (h.via > 9 && bars.includes(s))) continue; const dx = s.x - h.x;
-        const up = h.y - s.a, dn = s.b - h.y; // 頭から上下へどれだけ伸びるか
-        let c = null;
-        if (dx > S * .3 && dx < S * .95 && up > S * 2 && dn < S * .9) c = { dir: 1, tip: s.a, len: up };
-        else if (dx < -S * .3 && dx > -S * .95 && dn > S * 2 && up < S * .9) c = { dir: -1, tip: s.b, len: dn };
-        if (c && (!best || c.len > best.len)) best = { ...c, x: s.x, s };
-      }
-      return best;
-    };
-    const notes = [];
-    for (const h of heads) { const st = stemOf(h); if (st) notes.push({ ...h, stem: st }); }
-    for (const h of white) { const st = stemOf(h); if (st) { if (h.outer < S * 1.75) notes.push({ ...h, stem: st, half: true }); } else if (h.outer > S * (h.via ? 1.5 : 1.3) && !(h.via && heads.some(q => Math.abs(q.x - h.x) < S * 2.2)) && !strokes.some(s => Math.abs(s.x - h.x) < S * 1.05 && s.a < h.y + 4 && s.b > h.y - 4)) notes.push({ ...h, whole: true }); }
-    // 同じ符幹の両端に符頭があるときは、片方が連桁の端。
-    for (let i = notes.length - 1; i >= 0; i--) { const n = notes[i]; if (!n.stem) continue; const m = notes.find(q => q !== n && q.stem && Math.abs(q.stem.x - n.stem.x) < 3 && Math.abs(q.y - n.y) > S * 1.8); if (!m) continue;
-      // 連桁は旗つきの黒い音符にしか付かないので白い側が偽物。両方黒なら、縦に厚いほうが符頭。
-      const body = q => { let c = 0; for (let k = -4; k <= 4; k++) for (let d = -9; d <= 9; d++) c += px(N, Math.round(q.x) + k, Math.round(q.y) + d); return q.half ? 0 : c; };
-      if (body(n) <= body(m)) notes.splice(i, 1); else notes.splice(notes.indexOf(m), 1), i = Math.min(i, notes.length); }
-    // 和音は一番上の音だけ読む
-    notes.sort((a, b) => a.x - b.x || a.y - b.y);
-    for (let i = 0; i < notes.length; i++) for (let j = i + 1; j < notes.length && notes[j].x - notes[i].x < S * .8;) { const keep = notes[i].y <= notes[j].y ? i : j; notes.splice(keep === i ? j : i, 1); if (keep === j) j = i + 1; }
-
-    // ---- 旗・連桁の数
-    for (const n of notes) {
-      n.dur = n.whole ? 4 : n.half ? 2 : 1; if (n.whole || n.half) continue;
-      const { dir, tip, x } = n.stem, far = n.y - dir * S * 1.25; let count = 0;
-      for (const side of [-1, 1]) for (const off of [.38, .55]) {
-        const X = Math.round(x + side * off * S); let c = 0, run = 0;
-        for (let y = tip - dir * S * .35; dir > 0 ? y < far : y > far; y += dir) { if (px(N, X, Math.round(y))) run++; else { if (run >= S * .22 && run < S * 1.6) c += run > S * 1.15 ? 2 : 1; run = 0; } }
-        if (run >= S * .22 && run < S * 1.6) c++;
-        count = Math.max(count, c);
-      }
-      n.beams = Math.min(2, count); n.dur = n.beams === 2 ? .25 : n.beams === 1 ? .5 : 1;
-    }
-
-    // ---- 残りの形：付点・臨時記号・休符
-    const C = N.slice(), wipe = (x0, x1, y0, y1) => { for (let y = Math.max(0, Math.round(y0)); y <= Math.min(ROWS - 1, y1); y++) for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, x1); x++) C[y * W + x] = 0; };
-    for (const n of notes) { const o = n.whole ? S * .95 : S * .78; wipe(n.x - o, n.x + o, n.y - S * .62, n.y + S * .62); if (n.stem) { const s = n.stem, a = Math.min(s.tip, n.y), b = Math.max(s.tip, n.y); wipe(s.x - 3, s.x + 3, a - 2, b); } }
-    for (const b of bars) wipe(b.x0 - 1, b.x1 + 1, b.a - 2, b.b + 2);
-    wipe(0, skip - S * .3, 0, ROWS);
-    const comps = components(C, W);
-    const timeEnd = skip;
-    const used = new Set();
-    for (const n of notes) {
-      // 付点：符頭の右、同じ間か半間隔上
-      n.dot = comps.some(c => { if (used.has(c)) return false; const ok = c.w >= S * .2 && c.w <= S * .62 && c.h >= S * .2 && c.h <= S * .62 && c.area > c.w * c.h * .55 && c.cx - n.x > S * .75 && c.cx - n.x < S * (n.whole ? 2.2 : 1.95) && c.cy - n.y > -S * .8 && c.cy - n.y < S * .35; if (ok) used.add(c); return ok; });
-      // 臨時記号：符頭の左の縦線の数と高さのずれで見分ける
-      const z = comps.filter(c => !used.has(c) && c.cx > timeEnd && c.x1 < n.x - S * .4 && c.cx > n.x - S * 2.1 && c.y0 < n.y + S * .3 && c.y1 > n.y - S * .3 && c.h > S * .9);
-      const zone = strokes.filter(s => s.x < n.x - S * .75 && s.x > n.x - S * 2.2 && s.x > timeEnd && s.len > 1.5 && s.len < 3.4 && s.a < n.y && s.b > n.y - S * .1 && !notes.some(m => m.stem && Math.abs(m.stem.x - s.x) < 3) && !bars.includes(s));
-      if (zone.length || z.length) {
-        const L = zone.sort((a, b) => a.x - b.x); let acc = null;
-        if (L.length >= 2 && L.at(-1).x - L[0].x > S * .28 && L.at(-1).x - L[0].x < S * .95) { const a = L[0], b = L.at(-1), d = (b.b - a.b + b.a - a.a) / 2; acc = d > S * .33 ? 0 : 1; }
-        else if (L.length === 1 && n.y - L[0].a > S * 1.05 && L[0].b - n.y < S * 1.05) { let bowl = 0; for (let x = Math.round(L[0].x + S * .25); x < L[0].x + S * .95; x++) for (let y = Math.round(n.y - S * .7); y < n.y + S * .8; y++) bowl += px(N, x, y); if (bowl > S * S * .1) acc = -1; }
-        if (acc !== null) { n.acc = acc; for (const c of comps) if (c.cx > n.x - S * 2.3 && c.cx < n.x - S * .5 && Math.abs(c.cy - n.y) < S * 1.7) used.add(c); }
-      }
-    }
-    const rests = [];
-    for (const c of comps) {
-      if (used.has(c) || c.x0 < skip || c.cx < timeEnd || c.cx > W - S * .4) continue;
-      if (notes.some(n => Math.abs(n.x - c.cx) < S * (n.stem ? 1.05 : 1.2) || (n.stem && c.cx > Math.min(n.x, n.stem.x) - S * .9 && c.cx < Math.max(n.x, n.stem.x) + S * 1.15 && c.y0 < Math.max(n.y, n.stem.tip) && c.y1 > Math.min(n.y, n.stem.tip)))) continue;
-      const w = c.w / S, h = c.h / S, mid = (c.cy - TOP) / S; if (mid < .6 || mid > 3.4) continue;
-      const fillr = c.area / (c.w * c.h);
-      if (h > 2.1 && h < 3.5 && w > .55 && w < 1.5 && fillr > .25) rests.push({ c, dur: 1 });
-      else if (h > 1.3 && h <= 2.1 && w > .6 && w < 1.5 && fillr > .2 && fillr < .75) rests.push({ c, dur: .5 });
-      else if (w > .85 && w < 1.7 && h > .25 && h < .75 && fillr > .75) rests.push({ c, dur: c.y0 - TOP < S * 1.35 ? 4 : 2, block: true });
-    }
-    // 出力
-    const bottom = ({ treble: 30, bass: 18 })[opt.clef] ?? 30, items = [];
-    for (const n of notes) { const pos = Math.round((TOP + 4 * S - n.y) / (S / 2)); const p = R.toImage(n.x, n.y); items.push({ type: 'note', d: bottom + pos, acc: n.acc ?? null, dur: n.dur, dot: n.dot, x: n.x, img: p }); }
-    for (const r of rests) { const p = R.toImage(r.c.cx, r.c.cy); items.push({ type: 'rest', dur: r.dur, dot: false, x: r.c.cx, img: p }); }
-    for (const b of bars) if (b.x > skip - S * .5 && !notes.some(n => n.stem && Math.abs(n.stem.x - b.x) < S * .4)) items.push({ type: 'bar', x: b.x });
-    items.sort((a, b) => a.x - b.x);
-    return items.filter((n, i) => !(n.type === 'bar' && (i === 0 || items[i - 1].type === 'bar')));
-  }
-  function components(M, W) {
-    const seen = new Uint8Array(M.length), out = [], st = [];
-    for (let i = 0; i < M.length; i++) { if (!M[i] || seen[i]) continue; let x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, n = 0; st.push(i); seen[i] = 1;
-      while (st.length) { const p = st.pop(), x = p % W, y = (p / W) | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        // 五線を消した跡の細い切れ目はまたぐ
-        for (let dy = -4; dy <= 4; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || X >= W || Y < 0 || Y * W + X >= M.length) continue; const q = Y * W + X; if (M[q] && !seen[q]) { seen[q] = 1; st.push(q); } } }
-      if (n >= 8) out.push({ x0, x1, y0, y1, w: x1 - x0 + 1, h: y1 - y0 + 1, area: n, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }); }
-    return out;
-  }
-
-  // gray: Uint8Array（明るさ）。opt: {clef, fifths}
+  // gray: Uint8Array（明るさ）
   function prepare(gray, w, h) {
     let b = binarize(gray, w, h, Math.max(31, Math.round(w / 24) | 1)), m = staffMetrics(b, w, h);
     if (!m) return { error: 'staff' };
     let thin = thinMask(b, w, h, m.thick * 2 + 1); const skew = findSkew(thin, w, h);
     if (Math.abs(skew) > .15) { gray = rotate(gray, w, h, skew); b = binarize(gray, w, h, Math.max(31, m.space * 6 | 1)); m = staffMetrics(b, w, h) || m; thin = thinMask(b, w, h, m.thick * 2 + 1); }
-    const staves = findStaves(thin, w, h, m.space);
+    const staves = findStaves(ridge(gray, w, h, m.space), w, h, m.space);
     if (!staves.length) return { error: 'staff' };
     return { gray, w, h, m, staves, skew };
   }
-  function read(P, opt) {
-    const staves = P.staves.map(st => { const R = rectify(P.gray, P.w, P.h, st, P.m.thick), y = st.pts.map(p => p.y), sp = med(st.pts.map(p => p.sp)); return { items: readStaff(R, opt), box: { x0: st.x0, x1: st.x1, y0: Math.min(...y) - sp * 2, y1: Math.max(...y) + sp * 6 } }; });
-    return { staves, skew: P.skew, space: P.m.space };
+  // 1段をまっすぐに伸ばし、紙の明るさでならして 1280×256 に収める。at(x, y) は元の画像での位置
+  function strip(P, st) {
+    const { gray, w, h } = P, sp = med(st.pts.map(p => p.sp)), wide = (st.x1 - st.x0) / sp + 2, X0 = st.x0 - sp, u = Math.min(W / wide, H / 12), n = Math.min(W, Math.round(wide * u)), raw = new Float32Array(W * H).fill(-1);
+    for (let x = 0; x < n; x++) { const X = clamp(X0 + x * sp / u, 0, w - 1.01), q = at(st, X); for (let y = 0; y < H; y++) { const r = (y - H / 2) / u + 2; if (r < -4 || r > 8) continue; const Y = q.y + r * q.sp; if (Y >= 0 && Y <= h - 1.01) raw[y * W + x] = sample(gray, w, X, Y); } }
+    const B = 40, bw = Math.ceil(W / B), bh = Math.ceil(H / B), M = new Float32Array(bw * bh);
+    for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const v = []; for (let y = j * B; y < Math.min(H, j * B + B); y += 2) for (let x = i * B; x < Math.min(W, i * B + B); x += 2) if (raw[y * W + x] >= 0) v.push(raw[y * W + x]); v.sort((a, b) => a - b); M[j * bw + i] = v.length ? v[Math.floor(v.length * .8)] : 0; }
+    const mid = med([...M].filter(v => v > 0)) || 255, out = new Float32Array(W * H); for (let i = 0; i < M.length; i++) M[i] ||= mid;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = raw[y * W + x]; if (v < 0) v = 255; else { const fx = clamp(x / B - .5, 0, bw - 1.001), fy = clamp(y / B - .5, 0, bh - 1.001), i = fx | 0, j = fy | 0, a = fx - i, b = fy - j, m = (M[j * bw + i] * (1 - a) + M[j * bw + i + 1] * a) * (1 - b) + (M[(j + 1) * bw + i] * (1 - a) + M[(j + 1) * bw + i + 1] * a) * b; v = Math.min(255, v / m * 235); } out[y * W + x] = (Math.floor(v) / 255 - .7931) / .1738; }
+    return { data: out, at: (x, y) => { const X = X0 + x * sp / u, q = at(st, X); return { x: X, y: q.y + ((y - H / 2) / u + 2) * q.sp }; } };
   }
-  Object.assign(SJ, { omr: { prepare, read } });
+
+  // ---------- 記号の列 → 楽譜データ
+  const SH = [3, 0, 4, 1, 5, 2, 6], keyed = f => { const a = [0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i < Math.abs(f); i++) a[f > 0 ? SH[i] : SH[6 - i]] = Math.sign(f); return a; };
+  const LIFT = { '#': 1, '##': 1, b: -1, bb: -1 }; // 実際の音の変化（調号のぶんも含む）
+  const beats = n => n.type === 'note' || n.type === 'rest' ? n.full || n.dur * (n.dot ? 1.5 : 1) * (n.tri ? 2 / 3 : 1) : 0;
+  function length(t) { // note_8. → 付点八分。12 や 6 は三連符
+    const m = /_(\d+)(G?)(\.*)$/.exec(t); if (!m || m[2]) return null; const k = +m[1]; if (!k) return { dur: 4, dot: false }; const tri = k % 3 === 0, p = 2 ** Math.round(Math.log2(tri ? k * 2 / 3 : k)), dur = clamp(4 / p, .25, 4); return { dur, dot: !!m[3], ...(tri ? { tri: true } : {}) };
+  }
+  // rows：段ごとの [{rhythm, pitch, lift, slur, x, y}]。返り値は段ごとの {clef, fifths, items}
+  function compose(rows) {
+    let clef = null, key = null, open = null; const all = [], out = [];
+    for (const row of rows) {
+      const items = []; let start = null, state = new Map(), skip = false, head = true;
+      const bar = () => { state.clear(); if (items.length && !['bar', 'key'].includes(items.at(-1).type)) items.push({ type: 'bar' }); };
+      row.forEach((t, j) => { const r = t.rhythm, img = t.img;
+        if (r.startsWith('clef_')) { const c = r.startsWith('clef_G') ? 'treble' : 'bass'; if (!clef) clef = c; t.clef = c; return; }
+        if (r.startsWith('keySignature_')) { const f = +r.slice(13); state.clear(); if (head) { start = key = f; return; } if (f === key) return; key = f; bar(); if (items.at(-1)?.type === 'key') items.at(-1).fifths = f; else items.push({ type: 'key', fifths: f, img }); return; }
+        if (r.startsWith('timeSignature')) { const m = { type: 'meter' }; all.push(m); return; }
+        if (r === 'chord') { skip = true; return; }
+        if (/^(barline|doublebarline|bolddoublebarline|repeat)/.test(r)) { if (items.length) { const was = items.length; bar(); if (items.length > was) { items.at(-1).edge = r !== 'barline'; all.push(items.at(-1)); } } return; }
+        const note = r.startsWith('note_'); if (!note && !r.startsWith('rest_')) return; if (start === null) start = key ?? (key = 0); head = false;
+        if (skip) { skip = false; return; } if (/^rest_\d+m$/.test(r)) { const n = { type: 'rest', dur: 4, dot: false, many: true, img }; items.push(n); all.push(n); open = null; return; }
+        const len = length(r); if (!len) return; if (!note) { const n = { type: 'rest', ...len, img }; items.push(n); all.push(n); open = null; return; }
+        const d = 'CDEFGAB'.indexOf(t.pitch[0]) + 7 * +t.pitch.slice(1); if (!(d >= 0)) return; const alter = LIFT[t.lift] || 0, tied = open && /slurStop/.test(t.slur) && open.d === d && open.alter === alter;
+        const now = state.has(d) ? state.get(d) : keyed(key)[d % 7], n = { type: 'note', d, acc: null, ...len, img }; if (tied) open.n.tie = true; else { if (now !== alter) n.acc = alter; state.set(d, alter); }
+        items.push(n); all.push(n); open = /slurStart/.test(t.slur) ? { n, d, alter } : null; });
+      out.push({ clef: clef || 'treble', fifths: start ?? key ?? 0, items });
+    }
+    // 1小節の拍数：拍子記号の分子は読めないので、いちばん多い小節の長さで決める
+    const part = []; let cur = { bars: [[]] }; part.push(cur); for (const n of all) { if (n.type === 'meter') part.push(cur = { bars: [[]] }); else if (n.type === 'bar') { cur.bars.at(-1).end = n; cur.bars.push([]); } else cur.bars.at(-1).push(n); }
+    let last = 4; for (const p of part) { const H = new Map(), sum = b => b.reduce((a, n) => a + beats(n), 0), blank = b => b.length === 1 && b[0].type === 'rest' && b[0].dur === 4; for (const b of p.bars) if (b.length && b.end && !blank(b)) { const v = Math.round(sum(b) * 12) / 12; H.set(v, (H.get(v) || 0) + 1); }
+      let L = last, top = 1; for (const [v, c] of H) if (c > top && v >= 1) { top = c; L = v; } last = L; p.bars.forEach((b, i) => { if (blank(b)) { if (L !== 4) b[0].full = L; } else if (b.length && b.end && i && !b.end.edge && Math.abs(sum(b) - L) > .02) b.end.odd = true; }); }
+    for (const s of out) for (const n of s.items) delete n.edge;
+    return out;
+  }
+
+  // ---------- 学習済みモデル（homr）。最初に読むときだけ取ってきて、あとは端末に残す
+  const am = (o, k) => { const v = o[k].data, n = o[k].dims.at(-1), b = v.length - n; let m = 0; for (let i = 1; i < n; i++) if (v[b + i] > v[b + m]) m = i; return m; };
+  async function loadModel(dir, tell) {
+    const SIZE = { 'enc.onnx': 17201252, 'dec.onnx': 47357593, 'ort-wasm-simd-threaded.wasm': 14848852 }, all = Object.values(SIZE).reduce((a, b) => a + b); let got = 0;
+    const grab = async f => { const r = await fetch(dir + f); if (!r.ok) throw Error('model'); const buf = []; let n = 0; for (const q = r.body.getReader(); ;) { const { done, value } = await q.read(); if (done) break; buf.push(value); n += value.length; got += value.length; tell(Math.min(1, got / all)); } const out = new Uint8Array(n); n = 0; for (const b of buf) { out.set(b, n); n += b.length; } return out; };
+    try { const [enc, dec, wasm, vocab] = await Promise.all([...Object.keys(SIZE).map(grab), fetch(dir + 'vocab.json').then(r => r.json())]); importScripts(dir + 'ort.wasm.min.js');
+      ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = wasm.buffer; ort.env.wasm.wasmPaths = dir; return { vocab, enc: await ort.InferenceSession.create(enc), dec: await ort.InferenceSession.create(dec) }; } catch (e) { throw Error(e.message === 'model' || e instanceof TypeError || e.name === 'NetworkError' ? 'model' : e.message); }
+  }
+  async function readStrip(m, s) {
+    const T = (t, v, d) => new ort.Tensor(t, v, d), I = v => T('int64', BigInt64Array.of(BigInt(v)), [1, 1]), ctx = (await m.enc.run({ input: T('float32', s.data, [1, 1, H, W]) })).output, first = T('float32', ctx.data.slice(0, 512), [1, 1, 512]), out = [], V = m.vocab;
+    let k = [1, 0, 0, 0, 0], cache = Array.from({ length: 32 }, () => T('float32', new Float32Array(0), [1, 8, 0, 64]));
+    for (let n = 0; n < 400; n++) {
+      const f = { rhythms: I(k[0]), pitchs: I(k[1]), lifts: I(k[2]), articulations: I(k[3]), slurs: I(k[4]), context: n ? first : ctx, cache_len: T('int64', BigInt64Array.of(BigInt(n)), [1]) }; cache.forEach((c, i) => f['cache_in' + i] = c);
+      const o = await m.dec.run(f); k = ['out_rhythms', 'out_pitchs', 'out_lifts', 'out_articulations', 'out_slurs'].map(x => am(o, x)); if (k[0] === 2) break; cache = cache.map((_, i) => o['cache_out' + i]);
+      const [x, y] = o.attention.data; out.push({ rhythm: V.rhythm[k[0]], pitch: V.pitch[k[1]], lift: V.lift[k[2]], slur: V.slur[k[4]], img: s.at(+x, +y) });
+    } return out;
+  }
+  async function read(P, model, tell = () => {}) {
+    const rows = []; for (const st of P.staves) { tell(rows.length, P.staves.length); rows.push(await readStrip(model, strip(P, st))); }
+    return { staves: compose(rows).map((s, i) => { const st = P.staves[i], y = st.pts.map(p => p.y), sp = med(st.pts.map(p => p.sp)); return { ...s, box: { x0: st.x0, x1: st.x1, y0: Math.min(...y) - sp * 2, y1: Math.max(...y) + sp * 6 } }; }), skew: P.skew, space: P.m.space };
+  }
+  Object.assign(SJ, { omr: { prepare, strip, compose, readStrip, read } });
   // ワーカーとして動くとき
-  if (typeof importScripts === 'function') { let P = null; onmessage = ({ data }) => { try {
-    if (data.gray) { P = prepare(data.gray, data.w, data.h); if (P.error) return postMessage({ id: data.id, error: P.error }); }
-    postMessage({ id: data.id, result: read(P, data.opt), image: data.gray ? { gray: P.gray, w: P.w, h: P.h } : null });
-  } catch (e) { postMessage({ id: data.id, error: String(e && e.message || e) }); } }; }
+  if (typeof importScripts === 'function') { onmessage = async ({ data: q }) => { const say = o => postMessage({ id: q.id, ...o }); try {
+    const P = prepare(q.gray, q.w, q.h); if (P.error) return say({ error: P.error }); say({ found: P.staves.length });
+    const m = await loadModel(new URL('../omr/', location.href).href, load => say({ load })), result = await read(P, m, (now, of) => say({ now, of })); say({ result, image: { gray: P.gray, w: P.w, h: P.h } });
+  } catch (e) { say({ error: String(e && e.message || e) }); } }; }
 })();

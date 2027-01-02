@@ -9,10 +9,12 @@ globalThis.SJ = globalThis.SJ || {};
   const yOf = (d, clef, base, s) => base - (d - BOTTOM[clef]) * s / 2;
 
   function lines(x0, x1, base, s) { let o = ''; for (let i = 0; i < 5; i++) o += `<line class="st" x1="${x0}" x2="${x1}" y1="${base - i * s}" y2="${base - i * s}"/>`; return o; }
-  function head(clef, fifths, x, base, s) {
-    let o = g(clef === 'bass' ? 'fClef' : 'gClef', x, yOf(clef === 'bass' ? 24 : 32, clef, base, s), s, 'ink'); x += s * 3.3;
+  function head(clef, fifths, x, base, s) { const k = keys(clef, fifths, x + s * 3.3, base, s); return { svg: g(clef === 'bass' ? 'fClef' : 'gClef', x, yOf(clef === 'bass' ? 24 : 32, clef, base, s), s, 'ink') + k.svg, x: k.x }; }
+  // 調号だけ。was を渡すと、消える記号をナチュラルで先に書く（転調）
+  function keys(clef, fifths, x, base, s, was = 0, cls = 'ink') {
+    let o = ''; const low = clef === 'bass' ? 14 : 0, gone = fifths ? 0 : Math.abs(was); for (const d of (was > 0 ? SHARPS : FLATS).slice(0, gone)) { o += g('accidentalNatural', x, yOf(d - low, clef, base, s), s, cls); x += s * .9; }
     const list = (fifths > 0 ? SHARPS : FLATS).slice(0, Math.abs(fifths));
-    for (const d of list) { o += g(fifths > 0 ? 'accidentalSharp' : 'accidentalFlat', x, yOf(d - (clef === 'bass' ? 14 : 0), clef, base, s), s, 'ink'); x += s * (fifths > 0 ? 1 : .9); }
+    for (const d of list) { o += g(fifths > 0 ? 'accidentalSharp' : 'accidentalFlat', x, yOf(d - low, clef, base, s), s, cls); x += s * (fifths > 0 ? 1 : .9); }
     return { svg: o, x: x + s * .6 };
   }
   function ledgers(d, clef, x, base, s, w = 1.18) { let o = ''; const b = BOTTOM[clef]; for (let q = b - 2; q >= d; q -= 2) o += led(q); for (let q = b + 10; q <= d; q += 2) o += led(q); return o;
@@ -36,31 +38,41 @@ globalThis.SJ = globalThis.SJ || {};
   }
   // 楽譜全体。marks[i] は色分け用のクラス、names は階名を書くかどうか。
   function drawScore(score, width, { s = 9, marks = {}, selected = -1, names = true, labels = null } = {}) {
-    const items = withAlters(score), rows = []; let row = null;
-    const start = head(score.clef, score.fifths, s, 0, s).x;
-    const wid = n => n.type === 'bar' ? s * 1.6 : s * (2.5 + 1.5 * Math.sqrt(beatsOf(n))) + (n.acc !== null && n.acc !== undefined ? s * 1.1 : 0);
+    const items = withAlters(score).map(n => n.type === 'key' ? { ...n } : n), rows = []; let row = null;
+    let now = score.fifths; for (const n of items) if (n.type === 'key') { n.was = now; now = n.fifths; } now = score.fifths;
+    const wid = n => n.type === 'bar' ? s * 1.6 : n.type === 'key' ? s * (Math.abs(n.fifths || n.was) + 1) : s * (2.5 + 1.5 * Math.sqrt(beatsOf(n))) + (n.acc !== null && n.acc !== undefined ? s * 1.1 : 0);
     // 小節の途中で折り返さないよう、小節ごとにまとめて置く。
     const groups = []; let cur = []; items.forEach((n, i) => { cur.push([n, i]); if (n.type === 'bar') { groups.push(cur); cur = []; } }); if (cur.length) groups.push(cur);
-    const avail = width - start - s;
+    // 行の頭には、そこでの調号を書く。行の頭で転調するなら新しい調号だけ
+    const fresh = gr => { const q = gr[0]?.[0], f = q?.type === 'key' ? q.fifths : now, start = head(score.clef, f, s, 0, s).x; rows.push(row = { w: 0, list: [], fifths: f, start, avail: width - start - s }); };
     for (const gr of groups) { const w = gr.reduce((a, [n]) => a + wid(n), 0);
-      if (!row || (row.w + w > avail && row.w)) rows.push(row = { w: 0, list: [] });
-      for (const q of gr) { const v = wid(q[0]); if (row.w + v > avail && row.w && w > avail) rows.push(row = { w: 0, list: [] }); row.list.push(q); row.w += v; } }
-    if (!rows.length) rows.push({ w: 0, list: [] });
-    let y = 0, o = '', hit = ''; const pos = [];
+      if (!row || (row.w + w > row.avail && row.w)) fresh(gr);
+      for (const q of gr) { const v = wid(q[0]); if (row.w + v > row.avail && row.w && w > row.avail && q[0].type !== 'bar') fresh([q]); if (q[0].type === 'key') { now = q[0].fifths; if (!row.list.length) { q[0].head = true; row.list.push(q); continue; } } row.list.push(q); row.w += v; } }
+    if (!rows.length) fresh([]);
+    // 三連符の「3」を書く音の組と、タイでつながる音の色
+    const trio = new Map(); { let run = [], sum = 0; items.forEach((n, i) => { if (n.type === 'bar' || n.type === 'key') return; if (!n.tri) { run = []; sum = 0; return; } run.push(i); sum += beatsOf(n); if (run.length > 1 && Math.abs(sum * 2 - Math.round(sum * 2)) < .02) { trio.set(run[0], run); run = []; sum = 0; } }); }
+    const tint = []; { let p = -1; items.forEach((n, i) => { if (n.type !== 'note') return; tint[i] = marks[i] || (n.tied ? tint[p] : ''); p = i; }); }
+    let y = 0, o = '', hit = '', from = null; const pos = [];
     for (const r of rows) {
       const ds = r.list.filter(q => q[0].type === 'note').map(q => q[0].d), b = BOTTOM[score.clef];
-      const over = Math.max(2.5, ...ds.map(d => (d - b - 8) / 2 + 1.8)), under = Math.max(names ? 3.4 : 2.4, ...ds.map(d => (b - d) / 2 + (names ? 3 : 1.6)));
-      const base = y + (over + 4) * s, top = y; o += lines(s * .5, width - s * .5, base, s) + head(score.clef, score.fifths, s, base, s).svg;
-      const k = r.w > avail * .72 ? avail / r.w : Math.min(1.25, avail / Math.max(1, r.w)); let x = start;
+      const triple = r.list.some(q => q[0].tri) ? 1.6 : 0, over = triple + Math.max(2.5, ...ds.map(d => (d - b - 8) / 2 + 1.8)), under = Math.max(names ? 3.4 : 2.4, ...ds.map(d => (b - d) / 2 + (names ? 3 : 1.6)));
+      const base = y + (over + 4) * s, top = y; o += lines(s * .5, width - s * .5, base, s) + head(score.clef, r.fifths, s, base, s).svg;
+      const { avail } = r, k = r.w > avail * .72 ? avail / r.w : Math.min(1.25, avail / Math.max(1, r.w)); let x = r.start; const at = new Map(); if (from) from.x = r.start - s * 1.2;
+      const arc = (x0, x1, d, down) => { const y0 = yOf(d, score.clef, base, s) + (down ? 1 : -1) * s * .75, h = (down ? 1 : -1) * Math.min(s * 1.1, Math.max(s * .5, (x1 - x0) * .18)); o += `<path class="tie" d="M${x0.toFixed(1)} ${y0.toFixed(1)}Q${((x0 + x1) / 2).toFixed(1)} ${(y0 + h * 2).toFixed(1)} ${x1.toFixed(1)} ${y0.toFixed(1)}Q${((x0 + x1) / 2).toFixed(1)} ${(y0 + h * 1.5).toFixed(1)} ${x0.toFixed(1)} ${y0.toFixed(1)}Z"/>`; };
       for (const [n, i] of r.list) {
-        const w = wid(n) * k, acc = n.acc !== null && n.acc !== undefined ? s * 1.1 : 0, cls = (marks[i] || 'ink') + (i === selected ? ' sel' : '');
+        if (n.head) { const l = s * 3.8; pos[i] = { x: l, top, bottom: base + under * s }; if (i === selected) o += `<rect class="pick" x="${l}" y="${base - 5.6 * s}" width="${(r.start - l).toFixed(1)}" height="${7 * s}"/>`; hit += `<rect class="hit" data-i="${i}" x="${l}" y="${top}" width="${(r.start - l).toFixed(1)}" height="${((over + 4 + under) * s).toFixed(1)}"/>`; continue; }
+        const w = wid(n) * k, acc = n.acc !== null && n.acc !== undefined ? s * 1.1 : 0, cls = (tint[i] || marks[i] || 'ink') + (i === selected ? ' sel' : '');
         if (n.type === 'bar') { const bx = x + w * .35; o += `<line class="st" x1="${bx}" x2="${bx}" y1="${base}" y2="${base - 4 * s}"/>`; pos[i] = { x: bx, top, bottom: base + under * s }; }
+        else if (n.type === 'key') { o += keys(score.clef, n.fifths, x + s * .2, base, s, n.was, cls).svg; pos[i] = { x, top, bottom: base + under * s }; }
         else { const nx = x + acc + s * .3; o += n.type === 'rest' ? rest(n, nx, base, s, cls) : note(n, score.clef, nx, base, s, cls);
-          if (names && n.type === 'note') o += `<text class="nm ${marks[i] || ''}" x="${nx + s * .6}" y="${base + (under - .7) * s}" font-size="${s * 1.25}">${labels ? labels[i] : solfa(n)}</text>`;
+          at.set(i, { x: nx + s * .6, d: n.d ?? null }); if (n.tied && from) arc(from.x + s * .3, nx + s * .3, n.d, n.d < BOTTOM[score.clef] + 4); from = n.type === 'note' && n.tie ? { x: nx + s * .7, d: n.d } : null;
+          if (names && n.type === 'note' && !n.tied) o += `<text class="nm ${tint[i] || ''}" x="${nx + s * .6}" y="${base + (under - .7) * s}" font-size="${s * 1.25}">${labels ? labels[i] : solfa(n)}</text>`;
           pos[i] = { x: nx + s * .6, top, bottom: base + under * s }; }
         hit += `<rect class="hit" data-i="${i}" x="${x.toFixed(1)}" y="${top}" width="${w.toFixed(1)}" height="${((over + 4 + under) * s).toFixed(1)}"/>`;
         x += w;
       }
+      if (from) arc(from.x + s * .3, Math.min(width - s * .6, from.x + s * 3), from.d, from.d < BOTTOM[score.clef] + 4);
+      for (const run of trio.values()) { const q = run.map(i => at.get(i)).filter(Boolean); if (q.length !== run.length) continue; const top3 = Math.min(base - 4 * s, ...q.map(p => p.d === null ? 1e9 : yOf(p.d, score.clef, base, s) - (p.d < BOTTOM[score.clef] + 4 ? 3.6 : .6) * s)) - s * .5; o += `<text class="tri" x="${((q[0].x + q.at(-1).x) / 2).toFixed(1)}" y="${top3.toFixed(1)}" font-size="${s * 1.4}">3</text>`; }
       y = base + under * s;
     }
     return { svg: `<svg viewBox="0 0 ${width} ${y.toFixed(0)}" width="${width}" height="${y.toFixed(0)}" role="img" aria-label="楽譜">${o}<line id="cursor" class="cursor" x1="-9" x2="-9" y1="0" y2="0"/>${hit}</svg>`, pos };

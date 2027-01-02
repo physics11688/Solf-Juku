@@ -2,16 +2,16 @@
 globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, { $, esc } = U;
-  let worker = null, jobs = new Map(), seq = 0;
-  function omr(msg, transfer) { if (!worker) { worker = new Worker('js/omr.js'); worker.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.no(Error(data.error)) : j.ok(data); }; worker.onerror = () => { for (const j of jobs.values()) j.no(Error('read')); jobs.clear(); worker = null; }; } return new Promise((ok, no) => { const id = ++seq; jobs.set(id, { ok, no }); worker.postMessage({ ...msg, id }, transfer || []); }); }
+  // 読み取りは別のスレッドで。終わったらモデルの使うメモリ（約200MB）ごと片づける
+  function omr(msg, transfer, tell) { const w = new Worker('js/omr.js'); return { stop: () => w.terminate(), done: new Promise((ok, no) => { w.onmessage = ({ data }) => { if (data.error) { w.terminate(); no(Error(data.error)); } else if (data.result) { w.terminate(); ok(data); } else tell(data); }; w.onerror = () => { w.terminate(); no(Error('read')); }; w.postMessage({ ...msg, id: 1 }, transfer); }) }; }
   const keyOpts = v => [0, 1, 2, 3, 4, 5, 6, -1, -2, -3, -4, -5, -6].map(k => `<option value="${k}" ${k === v ? 'selected' : ''}>${k ? (k > 0 ? '♯' : '♭') + Math.abs(k) + 'つ' : 'なし'}</option>`).join('');
 
   SJ.scoreDesk = el => {
     const s = U.st.scores;
     el.innerHTML = `<h2 class="title">楽譜</h2><p class="lead">曲を選ぶと、手本を聴いたり、歌って採点したりできます。</p>
-      <label class="go file">楽譜の写真を読み取る<input type="file" accept="image/*" id="photo"></label><p class="sub center">印刷された、1声部の五線譜に対応。写真は端末の中だけで処理し、どこにも送りません。</p>
+      <label class="go file">楽譜の写真を読み取る<input type="file" accept="image/*" id="photo"></label><p class="sub center">印刷された、1声部の五線譜に対応。写真は端末の中だけで処理し、どこにも送りません。最初の1回だけ、読み取り用のデータ（約70MB）を受け取るので、Wi-Fiがおすすめです。</p>
       ${s.length ? `<h2>読み取った楽譜</h2><ul class="songs">${s.map((x, i) => `<li><button data-mine="${i}"><b>${esc(x.title)}</b><small>${x.items.filter(n => n.type === 'note').length}音</small></button></li>`).join('')}</ul>` : ''}
-      <h2>収録曲</h2><ul class="songs">${SJ.SONGS.map(x => `<li><button data-song="${x.id}"><b>${x.title}</b>${U.st.best['song-' + x.id] ? `<span class="best r${U.st.best['song-' + x.id].rank}">${U.st.best['song-' + x.id].rank}</span>` : ''}</button></li>`).join('')}</ul>`;
+      <h2>収録曲</h2><ul class="songs">${SJ.SONGS.map(x => `<li><button data-song="${x.id}"><b>${x.title}</b>${U.st.best['song-' + x.id] ? `<span class="best r${U.st.best['song-' + x.id].rank}">${U.st.best['song-' + x.id].rank}</span>` : ''}</button></li>`).join('')}</ul><p class="sub center">写真の読み取りには homr のモデルを使っています（CC BY-SA 4.0）。<br>Uses homr (<a href="https://github.com/liebharc/homr" target="_blank" rel="noopener">https://github.com/liebharc/homr</a>), licensed under AGPL-3.0</p>`;
     el.querySelectorAll('[data-song]').forEach(b => b.onclick = () => page(SJ.songScore(b.dataset.song, U.inst(), U.fifths())));
     el.querySelectorAll('[data-mine]').forEach(b => b.onclick = () => page(mine(+b.dataset.mine)));
     $('#photo').onchange = e => { const f = e.target.files[0]; if (f) load(f); };
@@ -19,33 +19,42 @@ globalThis.SJ = globalThis.SJ || {};
 
   // ---------- 写真の読み取り
   const load = U.guard(async file => {
-    U.end(); U.frame('<header class="top"><h1>読み取り中</h1></header><p class="say">五線を探しています…</p>');
+    U.end(); let job = null; const run = U.begin(); U.frame('<header class="top"><h1>読み取り中</h1></header><div class="card"><p class="say" id="omrSay" aria-live="polite">五線を探しています…</p><div class="load"><i id="omrBar"></i></div><p class="sub" id="omrNote"></p><div class="row"><button id="omrStop">やめる</button></div></div>'); $('#omrStop').onclick = () => { job?.stop(); U.home('score'); };
     let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { U.home('score'); throw Error('この画像は開けませんでした。JPEGかPNGの写真を選んでください。'); }
     const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k), c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h); bmp.close?.();
     const d = x.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h); for (let i = 0; i < gray.length; i++) gray[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-    const opt = { clef: U.inst().clef, fifths: 0 }; let res;
-    try { res = await omr({ gray, w, h, opt }, [gray.buffer]); } catch (e) { U.home('score'); throw Error(e.message === 'staff' ? '五線が見つかりませんでした。楽譜の正面から、明るい場所で大きく写してください。' : '読み取り中に問題が起きました。別の写真で試してください。'); }
-    review(res, opt);
+    if (run.dead) return; let res; const bar = v => { const b = $('#omrBar'); if (b) b.style.transform = `scaleX(${v})`; }, say = (t, n) => { if ($('#omrSay')) { $('#omrSay').textContent = t; if (n !== undefined) $('#omrNote').textContent = n; } };
+    job = omr({ gray, w, h }, [gray.buffer], m => { if (run.dead) return job.stop(); if (m.found) say(`${m.found}段の五線が見つかりました`); if (m.load !== undefined) { bar(m.load); say(m.load < 1 ? `読み取りの準備 ${Math.floor(m.load * 100)}%` : '読み取りを始めます…', '準備に時間がかかるのは最初の1回だけです。'); } if (m.of) { bar(m.now / m.of); say(`${m.of}段のうち ${m.now + 1}段目を読んでいます`, ''); } });
+    try { res = await job.done; } catch (e) { if (run.dead) return; U.home('score'); if (e.message === 'model') throw Error('読み取り用のデータを受け取れませんでした。通信できる場所で、もう一度試してください。'); throw Error(e.message === 'staff' ? '五線が見つかりませんでした。楽譜の正面から、明るい場所で大きく写してください。' : '読み取り中に問題が起きました。別の写真で試してください。'); }
+    if (!run.dead) review(res);
   });
-  function review(res, opt) {
-    const { gray, w, h } = res.image; let R = res.result, use = R.staves.map(() => true), src = U.inst().id; const pace = { tempo: 80, unit: 1 };
+  // 段ごとの結果をつなげて1曲にする。使わない段を飛ばしても、調号が合うように補う
+  function join(staves, clef, fifths) {
+    const items = [], from = staves[0]?.fifths ?? 0, key = f => f === from ? fifths : f, lift = clef === staves[0]?.clef ? 0 : clef === 'bass' ? -12 : 12; let now = fifths;
+    for (const s of staves) { if (key(s.fifths) !== now) items.push({ type: 'key', fifths: now = key(s.fifths) });
+      for (const n of s.items) if (n.type === 'key') { if (key(n.fifths) !== now) items.push({ type: 'key', fifths: now = key(n.fifths) }); } else if (n.type === 'bar') { if (items.length && items.at(-1).type !== 'bar') items.push({ type: 'bar' }); } else if (n.type === 'rest') items.push({ type: 'rest', dur: n.dur, dot: !!n.dot, ...(n.tri && { tri: true }), ...(n.full && { full: n.full }) }); else items.push({ type: 'note', d: n.d + lift, acc: n.acc, dur: n.dur, dot: !!n.dot, ...(n.tri && { tri: true }), ...(n.tie && { tie: true }) });
+      if (items.length && !['bar', 'key'].includes(items.at(-1).type)) items.push({ type: 'bar' }); }
+    while (items.at(-1)?.type === 'key') items.pop(); return items;
+  }
+  function review(res) {
+    const { gray, w, h } = res.image; const R = res.result, opt = { clef: R.staves[0].clef, fifths: R.staves[0].fifths }; let use = R.staves.map(() => true), src = U.inst().id; const pace = { tempo: 80, unit: 1 };
     U.frame(`<header class="top"><h1>読み取りの確認</h1></header><div class="card"><p class="lead" id="found"></p>
-      <div class="two"><label>音部記号<select id="oClef"><option value="treble">ト音記号</option><option value="bass">ヘ音記号</option></select></label><label>調号<select id="oKey">${keyOpts(0)}</select></label></div>
+      <div class="two"><label>音部記号<select id="oClef"><option value="treble">ト音記号</option><option value="bass">ヘ音記号</option></select></label><label>調号<select id="oKey">${keyOpts(opt.fifths)}</select></label></div>
       <label>どの楽器の楽譜？<select id="oInst">${SJ.INSTRUMENTS.map(i => `<option value="${i.id}" ${i.id === src ? 'selected' : ''}>${i.name}${i.id === src ? '（自分）' : ''}</option>`).join('')}</select></label><p class="sub" id="conv"></p>
-      <div class="photo"><canvas id="pic" width="${w}" height="${h}"></canvas></div><p class="sub">青い印が読み取った音、黄色が休符です。写真の段を押すと、その段を使う・使わないを切り替えます。</p>
+      <div class="photo"><canvas id="pic" width="${w}" height="${h}"></canvas></div><p class="sub">青い印が読み取った音、黄色が休符、赤が拍の数の合わない小節です。写真の段を押すと、その段を使う・使わないを切り替えます。</p>
       ${tempoBox(pace)}
       <button class="go" id="oOk">この内容で楽譜にする</button><div class="row"><button data-go="home">やめる</button></div></div>`);
     const base = document.createElement('canvas'); base.width = w; base.height = h; const bx = base.getContext('2d'), im = bx.createImageData(w, h); for (let i = 0; i < gray.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = gray[i]; im.data[i * 4 + 3] = 255; } bx.putImageData(im, 0, 0);
     const draw = () => { const c = $('#pic').getContext('2d'); c.drawImage(base, 0, 0); const sp = R.space; R.staves.forEach((s, i) => { const b = s.box; c.lineWidth = Math.max(2, sp * .15); c.strokeStyle = use[i] ? '#1f7a5c' : '#999'; c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); if (!use[i]) { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); return; }
-      for (const n of s.items) if (n.img) { c.beginPath(); c.arc(n.img.x, n.img.y, sp * .75, 0, 7); c.fillStyle = n.type === 'rest' ? 'rgba(240,190,20,.55)' : 'rgba(20,120,230,.5)'; c.fill(); } });
-      const n = R.staves.filter((_, i) => use[i]).flatMap(s => s.items).filter(x => x.type === 'note').length; $('#found').textContent = `${R.staves.length}段、${n}音を読み取りました。音部記号と調号を楽譜に合わせてください。`; $('#oOk').disabled = !n; };
+      for (const n of s.items) if (n.odd) { const k = s.items.indexOf(n), a = s.items.slice(0, k).reverse().find(q => q.img); if (a) { c.fillStyle = 'rgba(230,40,60,.75)'; c.beginPath(); c.arc(a.img.x + sp * 1.6, b.y0 + sp * .8, sp * .6, 0, 7); c.fill(); } } else if (n.img) { c.beginPath(); c.arc(n.img.x, n.img.y, sp * .75, 0, 7); c.fillStyle = n.type === 'rest' ? 'rgba(240,190,20,.55)' : 'rgba(20,120,230,.5)'; c.fill(); } });
+      const on = R.staves.filter((_, i) => use[i]).flatMap(s => s.items), n = on.filter(x => x.type === 'note').length, odd = on.filter(x => x.odd).length; $('#found').textContent = `${R.staves.length}段、${n}音を読み取りました。${odd ? `拍の数が合わない小節が${odd}か所あります。楽譜にしたあと「音を直す」で直せます。` : '最初の音部記号と調号が、楽譜と同じか確かめてください。'}`; $('#oOk').disabled = !n; };
     const conv = () => { const a = SJ.instrument($('#oInst').value), b = U.inst(); $('#conv').textContent = a.id === b.id ? '' : a.shift === b.shift && a.clef === b.clef ? '移調は不要です。' : `${b.name}用に書き換えます。`; };
-    let turn = 0; const again = U.guard(async () => { const me = ++turn; $('#oOk').disabled = true; opt = { clef: $('#oClef').value, fifths: +$('#oKey').value }; const r = await omr({ opt }).catch(() => { throw Error('読み直しに失敗しました。写真を選び直してください。'); }); if (me !== turn || !$('#pic')) return; R = r.result; draw(); });
-    $('#oClef').value = opt.clef; $('#oClef').onchange = $('#oKey').onchange = again; $('#oInst').onchange = () => { $('#oClef').value = SJ.instrument($('#oInst').value).clef; conv(); again(); };
+    const again = () => { opt.clef = $('#oClef').value; opt.fifths = +$('#oKey').value; };
+    $('#oClef').value = opt.clef; $('#oClef').onchange = $('#oKey').onchange = again; $('#oInst').onchange = conv;
     $('#pic').onclick = e => { const b = $('#pic').getBoundingClientRect(), y = (e.clientY - b.top) * h / b.height, i = R.staves.findIndex(s => y >= s.box.y0 && y <= s.box.y1); if (i >= 0) { use[i] = !use[i]; draw(); } };
     bindTempo(pace);
-    $('#oOk').onclick = () => { const items = R.staves.filter((_, i) => use[i]).flatMap(s => s.items.at(-1)?.type === 'bar' ? s.items : [...s.items, { type: 'bar' }]).map(n => n.type === 'bar' ? { type: 'bar' } : n.type === 'rest' ? { type: 'rest', dur: n.dur, dot: !!n.dot } : { type: 'note', d: n.d, acc: n.acc, dur: n.dur, dot: !!n.dot });
+    $('#oOk').onclick = () => { const items = join(R.staves.filter((_, i) => use[i]), opt.clef, opt.fifths);
       let s = { id: 'm' + Date.now(), title: `写真の楽譜 ${new Date().getMonth() + 1}/${new Date().getDate()}`, tempo: pace.tempo, unit: pace.unit, clef: opt.clef, fifths: opt.fifths, items }; s = convert(s, SJ.instrument($('#oInst').value), U.inst()); s.inst = U.inst().id;
       U.st.scores.unshift(s); if (!U.save()) { U.st.scores.shift(); U.toast('端末の保存場所がいっぱいです。古い楽譜を消してください。'); return; } page(s, true); };
     draw();
@@ -92,14 +101,15 @@ globalThis.SJ = globalThis.SJ || {};
     const blip = U.guard(async i => { await A.ready(); const row = SJ.timeline(score, U.inst().shift).find(x => x.i === i); A.silence(); if (row) A.tone(row.concert, A.ctx.currentTime + .02, .4); });
     const change = fn => { undo.push(JSON.stringify(score.items)); if (undo.length > 40) undo.shift(); fn(score.items); sel = SJ.clamp(sel, -1, score.items.length - 1); if (!U.save()) U.toast('変更を保存できませんでした。'); marks = {}; tools(); draw(); };
     function tools() {
-      if (!editing) { $('#tools').innerHTML = ''; return; } const n = score.items[sel], note = n?.type === 'note', bar = n?.type === 'bar';
-      $('#tools').innerHTML = `<div class="tools">${n ? `<div>${note ? '<button data-e="up">高く</button><button data-e="down">低く</button>' + [[-1, '♭'], [0, '♮'], [1, '♯']].map(([v, t]) => `<button data-acc="${v}" aria-pressed="${n.acc === v}">${t}</button>`).join('') : ''}</div><div>${bar ? '' : [[4, '全'], [2, '2分'], [1, '4分'], [.5, '8分'], [.25, '16分']].map(([v, t]) => `<button data-dur="${v}" aria-pressed="${n.dur === v}">${t}</button>`).join('') + `<button data-e="dot" aria-pressed="${!!n.dot}">付点</button>`}</div>
-        <div>${bar ? '' : `<button data-e="kind">${note ? '休符にする' : '音符にする'}</button>`}<button data-e="add">右に足す</button><button data-e="bar">右に小節線</button><button data-e="del">消す</button></div>` : score.items.length ? '<p class="sub">直したい音を楽譜の上で押してください。</p>' : '<div><button data-e="first">音を足す</button></div>'}<div><button data-e="undo" ${undo.length ? '' : 'disabled'}>元に戻す</button><button data-e="done">修正を終える</button></div></div>`;
+      if (!editing) { $('#tools').innerHTML = ''; return; } const n = score.items[sel], note = n?.type === 'note', key = n?.type === 'key', bar = key || n?.type === 'bar';
+      $('#tools').innerHTML = `<div class="tools">${n ? `<div>${note ? '<button data-e="up">高く</button><button data-e="down">低く</button>' + [[-1, '♭'], [0, '♮'], [1, '♯']].map(([v, t]) => `<button data-acc="${v}" aria-pressed="${n.acc === v}">${t}</button>`).join('') : ''}</div><div>${bar ? '' : [[4, '全'], [2, '2分'], [1, '4分'], [.5, '8分'], [.25, '16分']].map(([v, t]) => `<button data-dur="${v}" aria-pressed="${n.dur === v}">${t}</button>`).join('') + `<button data-e="dot" aria-pressed="${!!n.dot}">付点</button><button data-e="tri" aria-pressed="${!!n.tri}">3連</button>${note ? `<button data-e="tie" aria-pressed="${!!n.tie}">次とタイ</button>` : ''}`}${key ? `<label>ここからの調号<select id="eKey">${keyOpts(n.fifths)}</select></label>` : ''}</div>
+        <div>${bar ? '' : `<button data-e="kind">${note ? '休符にする' : '音符にする'}</button>`}<button data-e="add">右に足す</button><button data-e="bar">右に小節線</button><button data-e="key">右から転調</button><button data-e="del">消す</button></div>` : score.items.length ? '<p class="sub">直したい音を楽譜の上で押してください。</p>' : '<div><button data-e="first">音を足す</button></div>'}<div><button data-e="undo" ${undo.length ? '' : 'disabled'}>元に戻す</button><button data-e="done">修正を終える</button></div></div>`;
+      if (key) $('#eKey').onchange = e => { const v = +e.target.value; change(a => { a[sel].fifths = v; }); };
       $('#tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset, k = sel;
         if (d.e === 'done') { editing = false; sel = -1; tools(); draw(); return; } if (d.e === 'undo') { score.items = JSON.parse(undo.pop()); sel = Math.min(sel, score.items.length - 1); U.save(); tools(); draw(); return; }
-        change(a => { const n = a[k]; if (d.e === 'first') { a.push({ type: 'note', d: score.clef === 'bass' ? 22 : 34, acc: null, dur: 1, dot: false }); sel = 0; } else if (d.acc) n.acc = n.acc === +d.acc ? null : +d.acc; else if (d.dur) n.dur = +d.dur; else if (d.e === 'up') { n.d++; n.acc = null; } else if (d.e === 'down') { n.d--; n.acc = null; } else if (d.e === 'dot') n.dot = !n.dot;
+        change(a => { const n = a[k]; if (d.e === 'first') { a.push({ type: 'note', d: score.clef === 'bass' ? 22 : 34, acc: null, dur: 1, dot: false }); sel = 0; } else if (d.acc) n.acc = n.acc === +d.acc ? null : +d.acc; else if (d.dur) { n.dur = +d.dur; delete n.full; } else if (d.e === 'tri') { n.tri = !n.tri; delete n.full; } else if (d.e === 'tie') n.tie = !n.tie; else if (d.e === 'key') { a.splice(k + 1, 0, { type: 'key', fifths: a.slice(0, k + 1).reverse().find(x => x.type === 'key')?.fifths ?? score.fifths }); sel++; } else if (d.e === 'up') { n.d++; n.acc = null; } else if (d.e === 'down') { n.d--; n.acc = null; } else if (d.e === 'dot') { n.dot = !n.dot; delete n.full; }
           else if (d.e === 'kind') a[k] = n.type === 'note' ? { type: 'rest', dur: n.dur, dot: n.dot } : { type: 'note', d: a.slice(0, k).reverse().find(x => x.type === 'note')?.d ?? (score.clef === 'bass' ? 22 : 34), acc: null, dur: n.dur, dot: n.dot };
-          else if (d.e === 'add') { a.splice(k + 1, 0, n.type === 'bar' ? { type: 'rest', dur: 1, dot: false } : { ...n, acc: null }); sel++; } else if (d.e === 'bar') a.splice(k + 1, 0, { type: 'bar' }); else if (d.e === 'del') a.splice(k, 1); });
+          else if (d.e === 'add') { a.splice(k + 1, 0, n.type === 'bar' || n.type === 'key' ? { type: 'rest', dur: 1, dot: false } : { ...n, acc: null, tie: false }); sel++; } else if (d.e === 'bar') a.splice(k + 1, 0, { type: 'bar' }); else if (d.e === 'del') a.splice(k, 1); });
         if (d.e === 'up' || d.e === 'down' || d.acc) blip(sel); };
     }
     const rows = () => { const t = SJ.timeline(score, U.inst().shift), u = 60 / score.tempo, up = U.voiceShift(t.filter(x => x.type === 'note').map(x => x.concert)); return t.map(x => ({ ...x, concert: x.concert === undefined ? undefined : x.concert + up, t0: x.start * u, t1: (x.start + x.beats) * u })); };

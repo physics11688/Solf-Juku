@@ -88,48 +88,52 @@ globalThis.SJ = globalThis.SJ || {};
     return [raw, raw - 12, raw - 24].reduce((a, b) => Math.abs(b) < Math.abs(a) ? b : a);
   }
   function transposeScore(score, semis, steps) {
-    const fifths = transposeKey(score.fifths, semis);
-    // 異名同音の調へ回り込んだときは、音名の段数もそろえる。
-    const want = mod(tonicLetter(score.fifths) + steps, 7), got = tonicLetter(fifths);
-    let adj = mod(got - want, 7); if (adj > 3) adj -= 7;
-    const ks = keyAlters(fifths);
+    // 異名同音の調へ回り込んだときは、音名の段数もそろえる。途中で転調したら、そこから計算し直す
+    let fifths, adj, ks; const enter = from => { fifths = transposeKey(from, semis); adj = mod(tonicLetter(fifths) - mod(tonicLetter(from) + steps, 7), 7); if (adj > 3) adj -= 7; ks = keyAlters(fifths); };
+    enter(score.fifths); const top = fifths;
     const items = withAlters(score).map(n => {
+      if (n.type === 'key') { enter(n.fifths); return { ...n, fifths }; }
       if (n.type !== 'note') return { ...n };
       const midi = midiOf(n.d, n.alter) + semis;
       let d = n.d + steps + adj, alter = midi - midiOf(d, 0);
       if (Math.abs(alter) > 1) { const s = spell(midi, fifths); d = s.d; alter = s.alter; }
-      const { alter: _a, ...rest } = n;
+      const { alter: _a, tied: _t, ...rest } = n;
       return { ...rest, d, acc: alter === ks[mod(d, 7)] ? null : alter };
     });
     // 小節内の臨時記号の効き方が変わるので、必要な記号をすべて書き直す。
-    const state = new Map();
+    const state = new Map(); ks = keyAlters(top); let held = null;
     for (const n of items) {
-      if (n.type === 'bar') { state.clear(); continue; }
-      if (n.type !== 'note') continue;
+      if (n.type === 'bar') { state.clear(); continue; } if (n.type === 'key') { state.clear(); ks = keyAlters(n.fifths); continue; }
+      if (n.type !== 'note') { held = null; continue; }
+      const old = held; held = null; if (old && old.d === n.d) { n.acc = null; if (n.tie) held = old; continue; } // タイの続きには記号をつけない
       const natural = ks[mod(n.d, 7)], actual = n.acc === null ? natural : n.acc;
       const current = state.has(n.d) ? state.get(n.d) : natural;
-      n.acc = actual === current ? null : actual; state.set(n.d, actual);
+      n.acc = actual === current ? null : actual; state.set(n.d, actual); if (n.tie) held = n;
     }
-    return { ...score, fifths, items };
+    return { ...score, fifths: top, items };
   }
   // 調号と小節内の臨時記号から、各音の実際の変化を求める。
   function withAlters(score) {
-    const ks = keyAlters(score.fifths), state = new Map();
+    let ks = keyAlters(score.fifths), held = null; const state = new Map();
     return score.items.map(n => {
-      if (n.type === 'bar') { state.clear(); return n; }
-      if (n.type !== 'note') return n;
-      if (n.acc !== null && n.acc !== undefined) state.set(n.d, n.acc);
-      return { ...n, alter: state.has(n.d) ? state.get(n.d) : ks[mod(n.d, 7)] };
+      if (n.type === 'bar') { state.clear(); return n; } if (n.type === 'key') { state.clear(); ks = keyAlters(n.fifths); return n; }
+      if (n.type !== 'note') { held = null; return n; }
+      // タイの続き：小節をまたいでも前の音のまま
+      if (held && held.d === n.d && (n.acc === null || n.acc === undefined || n.acc === held.alter)) { const q = { ...n, alter: held.alter, tied: true }; if (!n.tie) held = null; return q; }
+      held = null; if (n.acc !== null && n.acc !== undefined) state.set(n.d, n.acc);
+      const q = { ...n, alter: state.has(n.d) ? state.get(n.d) : ks[mod(n.d, 7)] }; if (n.tie) held = q; return q;
     });
   }
-  const beatsOf = n => n.type === 'bar' ? 0 : n.dur * (n.dot ? 1.5 : 1);
+  // full＝1小節まるごとの休み（4拍でない拍子）、tri＝三連符
+  const beatsOf = n => n.type === 'bar' || n.type === 'key' ? 0 : n.full || n.dur * (n.dot ? 1.5 : 1) * (n.tri ? 2 / 3 : 1);
   function timeline(score, shift) {
-    let t = 0;
+    let t = 0, last = null;
     return withAlters(score).map((n, i) => {
-      const b = beatsOf(n), row = { i, type: n.type, start: t, beats: b };
+      const b = beatsOf(n); if (n.tied && last) { last.beats += b; t += b; return null; } // タイでつながる音は、1つの長い音
+      const row = { i, type: n.type, start: t, beats: b };
       if (n.type === 'note') { row.written = midiOf(n.d, n.alter); row.concert = row.written - shift; row.label = solfa(n); }
-      t += b; return row;
-    }).filter(r => r.type !== 'bar');
+      if (b) last = row; t += b; return row;
+    }).filter(r => r && r.type !== 'bar' && r.type !== 'key');
   }
 
   // ---------- 譜面の読替え。ほかの楽器の譜面の種類
