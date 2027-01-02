@@ -26,8 +26,13 @@ globalThis.SJ = globalThis.SJ || {};
   // ---------- 入口。下のタブで5つに分け、ホームには次にやることを1つだけ大きく出す
   const MODES = { echo: ['手本あり', '毎回、手本を聴いてから歌う'], tonic: ['主音だけ', '毎回、主音だけを聴いて歌う'], cold: ['手本なし', '主音が鳴るのは最初の1回だけ'] };
   const TABS = { home: ['ホーム', 'M3 11L12 3l9 8M6 9v11h12V9'], practice: ['練習', 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8'], sing: ['ライブ', 'M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z'], game: ['ゲーム', 'M7 8h10a5 5 0 0 1 0 10c-2 0-3-2-5-2s-3 2-5 2A5 5 0 0 1 7 8M8 11v4M6 13h4M16 13h.01'], score: ['楽譜', 'M9 18V5l10-2v13M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0M19 16a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0'] };
-  // 練習の種類：[名前, 何をするか, 鳥, マイクを使うか]
-  const DRILLS = { lesson: ['歌う練習', '楽譜を見て歌い、音程が合っているかを1音ずつ確かめる', 0, true], ear: ['聴きとり', '鳴った音が、自分の楽譜でどの音かを当てる', 5, false], quiz: ['移調クイズ', '「実音B♭ください」に、自分の楽譜の音で答える', 1, false], german: ['ドイツ音名クイズ', '「フィス」「エス」を、自分の楽譜のドレミに直す', 4, false], read: ['譜面の読替え', 'ヘ音記号など、ほかの楽器の譜面を自分のドレミで読む', 6, false] };
+  // 練習の種類：[名前, 何をするか（1行）, マイクを使うか]
+  const DRILLS = { lesson: ['歌う練習', '楽譜の音を声に出す', true], ear: ['聴きとり', '鳴った音を当てる', false], quiz: ['移調クイズ', '実音を自分の音に直す', false], german: ['ドイツ音名クイズ', '合奏で使う音の呼び名', false], read: ['譜面の読替え', '他の楽器の譜面を読む', false] };
+  // 一覧の左に置く「出されるもの → 答えるもの」。言葉で説明するより、問題の形を見せる
+  const icon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`, SPEAKER = 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', NOTE = 'M9 18V5l8-2v4l-8 2M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0';
+  const sample = k => { const g = SJ.germanFor(inst()).find(n => n.read === 'エス') || SJ.germanFor(inst())[0], from = SJ.reading.sources()[0];
+    const [q, a] = { lesson: [icon(NOTE), icon(TABS.practice[1])], ear: [icon(SPEAKER), '<b>ド？</b>'], quiz: [`<b>${SJ.concertName(60 - inst().shift - SJ.reader.semis)}</b>`, '<b>ド</b>'], german: [`<b>${g.read}</b>`, `<b>${SJ.solfa(g)}</b>`], read: [`<svg class="clef" viewBox="0 0 24 24"><path transform="translate(${from.clef === 'bass' ? '4 9' : '5 16.500'}) scale(.0108 -.0108)" d="${SJ.GLYPHS[from.clef === 'bass' ? 'fClef' : 'gClef']}"/></svg>`, '<b>ド</b>'] }[k];
+    return `<span class="qa" aria-hidden="true"><i>${q}</i><i>${a}</i></span>`; };
   let subject = 'home';
   const frame = (body, cls = '') => { app().className = cls; app().innerHTML = body; window.scrollTo(0, 0); };
   const back = (to, label) => `<button class="back" ${to}>‹ ${label}</button>`;
@@ -44,14 +49,14 @@ globalThis.SJ = globalThis.SJ || {};
     const n = nextStep(), L = level(), les = n && SJ.LESSONS[n.id - 1], liv = n && SJ.LIVES[n.id - 1];
     const go = !n ? `<small>全8章クリア</small><h2>全部の会場で成功しました</h2><p>ゲームの最高記録や、好きな曲の楽譜に挑戦しましょう。</p><button class="go" data-tab="game">ゲームへ</button>`
       : `<ol class="steps" aria-label="第${n.id}章の進みぐあい"><li class="${n.live ? 'done' : 'now'}">練習</li><li class="${n.live ? 'now' : ''}">ライブ</li></ol><small>第${n.id}章（全8章）</small>${n.live ? `<h2>${liv.venue}でライブ</h2><p>練習した音を、伴奏に合わせて歌います。成功すると次の章へ進みます。</p><button class="go" data-stage="${n.id}">ライブへ進む</button>` : `<h2>${les.title}</h2><p>楽譜の音を歌って伸ばす練習、10問です。マイクを使います。</p><button class="go" data-lesson="${n.id}">練習を始める</button>`}`;
-    const want = [['lesson', '音程を合わせて歌いたい'], ['ear', '聴いた音が何の音か分かりたい'], ['quiz', '「実音B♭ください」にすぐ答えたい'], ['read', 'ほかの楽器の譜面をさっと読みたい'], ['german', 'ドイツ音名に慣れたい'], ['score', '自分の楽譜を歌いたい']];
     $('#desk').innerHTML = `<div class="todo"><div class="scene" style="${SJ.wall(n ? n.id - 1 : 7)}"><b>${n ? '次はこれ' : 'おめでとう'}</b><div class="duel"><canvas data-hero data-happy="1"></canvas><canvas data-mon="${n ? n.id - 1 : 7}" data-sing="1"></canvas></div></div><div class="body">${go}</div></div>
-      <h2>やりたいことから選ぶ</h2><ul class="want">${want.map(([k, t]) => `<li><button data-tab="${k}"><span><b>${t}</b><small>${k === 'score' ? '楽譜' : DRILLS[k][0]}</small></span></button></li>`).join('')}</ul>
+      <button class="more" data-tab="practice">ほかの練習を選ぶ</button>
       <h2>自分の記録</h2><div class="today"><div class="lv"><b>${L.name}</b><span>${L.next ? `PERFECTをあと${L.next}回で昇級` : '最高位です'}</span><i style="--r:${L.ratio}"></i></div>${SJ.todayHTML()}</div>`;
   }
   function deskPractice() {
     const kinds = { lesson: Object.keys(MODES).map(m => 'sing-' + m + '-'), ear: ['ear-'] }, sum = k => kinds[k] ? SJ.LESSONS.reduce((a, l) => a + Math.max(...kinds[k].map(q => starOf(q + l.id))), 0) : k === 'read' ? SJ.reading.sources().reduce((a, s) => a + [1, 2, 3].reduce((b, n) => b + starOf(`read-${s.id}-${n}`), 0), 0) : starOf(k), full = k => kinds[k] ? 24 : k === 'read' ? SJ.reading.sources().length * 9 : 3;
-    $('#desk').innerHTML = `<h2 class="title">練習</h2><p class="lead">何を練習するかを選びます。</p><div class="games">${Object.entries(DRILLS).map(([k, [name, text, mon, mic]]) => `<button data-tab="${k}" style="--c:${SJ.INKS[mon][1]}"><canvas data-mon="${mon}" data-sing="1"></canvas><span><b>${name}</b><small>${text}</small><em>★ ${sum(k)} / ${full(k)}<i>${mic ? 'マイクを使う' : 'マイクなし'}</i></em></span></button>`).join('')}</div>`;
+    const row = k => { const [name, text] = DRILLS[k], n = sum(k); return `<button data-tab="${k}">${sample(k)}<span><b>${name}</b><small>${text}</small></span>${k === 'lesson' && !n ? '<em class="first">まずここ</em>' : `<em>★${n}<small>/${full(k)}</small></em>`}</button>`; };
+    $('#desk').innerHTML = `<h2 class="title">練習</h2><div class="menu">${row('lesson')}</div><h3>マイクなしでできる練習</h3><div class="menu">${Object.keys(DRILLS).slice(1).map(row).join('')}</div>`;
   }
   const starOf = k => { const b = st.best[k]; return b ? b.rate >= .9 ? 3 : b.rate >= .75 ? 2 : 1 : 0; };
   const lessonList = kind => { const got = SJ.LESSONS.map(l => starOf(kind + l.id)), next = got.findIndex(n => !n), sum = got.reduce((a, b) => a + b, 0); return `<p class="total"><svg viewBox="0 0 24 24"><path d="M12 2l3 6.600 7 .8-5.200 4.800 1.400 7L12 17.700 5.800 21.200l1.400-7L2 9.400l7-.8z"/></svg><b>${sum}</b> / 24${sum === 24 ? '　完全制覇' : ''}</p><ol class="stages">${SJ.LESSONS.map((l, k) => `<li><button data-lesson="${l.id}" class="${k === next ? 'next' : ''}" style="--c:${SJ.INKS[k][1]}"><em>${l.id}</em><canvas data-mon="${k}" data-sing="${got[k] ? 1 : 0}"></canvas><b>${l.title}</b><small>${l.note}</small>${stars(got[k])}</button></li>`).join('')}</ol>`; };

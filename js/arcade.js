@@ -3,11 +3,11 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, P = SJ.play;
   const GAMES = {
-    run: { name: 'ボイスラン', mon: 0, unit: '個', text: '声の高さで進み、音符の輪をくぐって光の粒を集める。', how: '手本が鳴ったら、輪が届くまでに同じ高さで声を伸ばします。だんだん速くなり、3回外すと終わりです。', guide: true },
-    rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '60秒で何音取れるか。楽譜を見てすぐ歌う。', how: '最初に主音が鳴ります。出てくる音を次々に歌い、音程が合ったら次へ進みます。3音続けると時間が2秒増えます。' },
-    relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いて、覚えて、歌い返す。1音ずつ長くなる。', how: 'パートナーが歌い終わったら、同じ順番で歌います。最初の音は主音です。2回間違えると終わりです。' },
-    long: { name: 'ロングトーン', mon: 6, unit: '秒', text: '同じ高さをどれだけ保てるか。楽器で吹いてもよい。', how: '光の帯の中に線を保ちます。帯はだんだん狭くなります。最長30秒です。自分の楽器で、表示された音を吹いても遊べます。' },
-    fast: { name: '移調ラッシュ', mon: 3, unit: '問', text: '60秒の早押し。実音と楽譜の音を素早く置き換える。', how: '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減ります。マイクは使いません。' },
+    run: { name: 'ボイスラン', mon: 0, unit: '個', text: '声の高さで進み、輪をくぐる', how: '手本が鳴ったら、輪が届くまでに同じ高さで声を伸ばします。だんだん速くなり、3回外すと終わりです。', guide: true },
+    rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '60秒で何音歌えるか', how: '最初に主音が鳴ります。出てくる音を次々に歌い、音程が合ったら次へ進みます。3音続けると時間が2秒増えます。' },
+    relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いて覚えて、歌い返す', how: 'パートナーが歌い終わったら、同じ順番で歌います。最初の音は主音です。2回間違えると終わりです。' },
+    long: { name: 'ロングトーン', mon: 6, unit: '秒', text: '同じ高さを長く保つ。楽器も可', how: '光の帯の中に線を保ちます。帯はだんだん狭くなります。最長30秒です。自分の楽器で、表示された音を吹いても遊べます。' },
+    fast: { name: '移調ラッシュ', mon: 3, unit: '問', text: '実音と楽譜の音の早押し', how: '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減ります。マイクは使いません。' },
   };
   const best = k => U.st.best['game-' + k]?.score || 0, show = v => Number.isInteger(v) ? v : v.toFixed(1);
 
@@ -18,7 +18,7 @@ globalThis.SJ = globalThis.SJ || {};
     return `<div class="purse"><b class="coin">${st.coins}</b>${run ? `<span>${run}日連続</span>` : ''}<button data-closet="1">着せ替え</button></div><h2>今日の課題</h2><ul>${ms.map(m => `<li class="${m.done ? 'done' : ''}"><span>${m.text}</span><i style="--r:${m.n / m.need}"></i><small>${m.done ? '達成' : `${m.n} / ${m.need}`}</small></li>`).join('')}</ul>`;
   };
   SJ.gameDesk = el => {
-    el.innerHTML = `<h2 class="title">ゲーム</h2><p class="lead">短い時間で遊べて、最高記録が残ります。</p><div class="games">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><em>${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</em></span></button>`).join('')}</div>`;
+    el.innerHTML = `<h2 class="title">ゲーム</h2><div class="menu">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small></span><em>${best(k) ? `<small>最高</small>${show(best(k))}<small>${g.unit}</small>` : ''}</em></button>`).join('')}</div>`;
   };
   function card(k) {
     const g = GAMES[k];
