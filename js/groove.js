@@ -58,7 +58,7 @@ globalThis.SJ = globalThis.SJ || {};
         r.answer = q.rights[0]; const last = q.at + span * q.beat; let grade = null, when = 0;
         while (!grade) { const now = A.heard(); draw(now);
           for (const [b, t] of taps.splice(0)) { const want = q.rights[q.pos], ok = b.dataset.v === want; when = t;
-            if (ok) { const off = Math.min(...[...beats, beats.at(-1) + q.beat].map(x => Math.abs(x - t))); if (off <= .1) on++; hits.push(t); const m = near(q.pcs[q.pos]), c = A.ctx.currentTime + .005; A.tone(m, c, .34, .42); btns.forEach(x => { x.classList.remove('ng'); x.disabled = false; }); q.pos++; q.at2?.(q.pos);
+            if (ok) { const off = Math.min(...[...beats, beats.at(-1) + q.beat].map(x => Math.abs(x - t))); if (off <= .2) on++; hits.push(t); const m = near(q.pcs[q.pos]), c = A.ctx.currentTime + .005; A.tone(m, c, .34, .42); btns.forEach(x => { x.classList.remove('ng'); x.disabled = false; }); q.pos++; q.at2?.(q.pos);
               if (q.pos === q.rights.length) { b.classList.add('ok'); const bar1 = t < q.at + (bars - 1) * 4 * q.beat, all = on === q.rights.length; grade = wrong ? SJ.GRADES[2] : all && bar1 ? SJ.GRADES[0] : all || bar1 ? SJ.GRADES[1] : SJ.GRADES[2];
                 chord.notes.forEach((x, j) => A.tone(x + 24, c + (j + 1) * q.beat / 4, .16, .1)); break; } r.answer = q.rights[q.pos]; }
             else { wrong++; b.classList.add('ng'); A.tone(43, A.ctx.currentTime + .005, .12, .2); if (wrong >= (q.rights.length > 1 ? 2 : 1)) { grade = SJ.MISS; break; } b.disabled = true; $('#say').textContent = 'もう一度'; } }
@@ -72,7 +72,7 @@ globalThis.SJ = globalThis.SJ || {};
       // ---- 締め：次の小節の頭で全員の和音
       next = null; while (step !== 0 || at < r.ready) await frame(r); ended = true; const t = at, home = chordFor(src.home, src.home, chord, () => 0), n = Math.max(1, Math.floor(band)); A.drum(t, 'kick'); A.drum(t, 'snare'); A.tone(36 + mod(src.home, 12), t, 1.7, .4); if (n > 1) for (const m of [...home.notes, home.notes[0] + 12]) A.tone(m, t, 1.7, .14); while (A.heard() < t + 1.9) await frame(r);
     } finally { clearInterval(timer); }
-    U.result(r, { mon: src.mon, win: r.heat >= .5, total: TOTAL, key: src.key, title: src.title, retry: src.retry, note: `奏者は最高${Math.min(5, most)}人。PERFECTは、早めの小節のうちに拍ぴったりで正解したときです。` });
+    U.result(r, { mon: src.mon, win: r.heat >= .5, total: TOTAL, key: src.key, title: src.title, retry: src.retry, note: `奏者は最高${Math.min(5, most)}人。PERFECTは、早めの小節のうちに、だいたい拍に合わせて正解したときです。` });
   });
   const frame = r => new Promise((ok, no) => { let t = 0; const go = () => { clearTimeout(t); cancelAnimationFrame(f); r.dead ? no(SJ.ui.STOP) : ok(); }, f = requestAnimationFrame(go); t = setTimeout(go, 200); });
 

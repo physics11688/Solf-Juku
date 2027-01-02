@@ -100,7 +100,13 @@ globalThis.SJ = globalThis.SJ || {};
     }
   }
   // 楽譜を通して歌ったときの、1音ごとの採点。出だしのしゃくりは少し見逃す。
-  function scorePerformance(rows, frames, { fold = true, latency = 0, onset = .25, onsetMax = .12 } = {}) {
+  // late 秒までの歌い遅れは減点しない：区切りを少しずつ後ろへずらし、いちばん良い結果を採る
+  function scorePerformance(rows, frames, { fold = true, latency = 0, onset = .25, onsetMax = .12, late = 0 } = {}) {
+    const score = d => scoreAt(rows, frames, fold, latency + d, onset, onsetMax); let best = score(0);
+    for (let d = .1; d <= late + .001; d += .1) best = score(d).map((x, i) => { const y = best[i]; return x.grade.points > y.grade.points || x.grade.points === y.grade.points && x.cents !== null && (y.cents === null || Math.abs(x.cents) < Math.abs(y.cents)) ? x : y; });
+    return best;
+  }
+  function scoreAt(rows, frames, fold, latency, onset, onsetMax) {
     return rows.filter(r => r.type === 'note').map(r => {
       const len = r.t1 - r.t0, a = r.t0 + Math.min(onsetMax, len * onset) + latency, b = r.t1 - Math.min(.05, len * .1) + latency;
       const inside = frames.filter(f => f.t >= a && f.t <= b), voiced = inside.filter(f => f.midi !== null);
@@ -121,5 +127,5 @@ globalThis.SJ = globalThis.SJ || {};
     own(t, rms) { const on = this.past.at(-1), g = on[1]; if (this.leak.length > 20 && this.level < .003) return this.dip = .6; if (!this.level || on[0] > t - .25) return this.dip; this.sung.push(Math.sqrt(Math.max(0, rms * rms - (this.level * g) ** 2))); if (this.sung.length > 12) this.sung.shift();
       const v = median(this.sung); if (this.sung.length > 5 && v > this.level * g * .8) { const want = clamp(v / this.level / 4, .1, .6); if (Math.abs(want - this.dip) > .04) this.dip = want; } return this.dip; }
   }
-  Object.assign(SJ, { Duck, detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, scorePerformance, clamp });
+  Object.assign(SJ, { Duck, detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, LATE: .2, scorePerformance, clamp });
 })();

@@ -79,3 +79,7 @@ test('B♭をドと読む楽器：名前だけが変わり、譜面の音は変�
 test('ビートの伴奏：問題の音は必ず和音に入り、鳴る音はすべてその和音の音',()=>{require('../js/groove.js');const G=S.groove;for(let pc=0;pc<12;pc++)for(let home=0;home<12;home++){let c=null;for(let k=0;k<6;k++){c=G.chordFor(pc,home,c);assert.ok(c.tones.includes(pc));assert.deepEqual([...new Set(c.notes.map(m=>m%12))].sort(),[...c.tones].sort());assert.equal(c.bass%12,c.root);
  for(const seats of [0,1,2,3,4,5])for(let n=0;n<8;n++)for(const [what,,m,,vol] of G.part(n,seats,c,G.MOTIFS[k%4]))if(what==='tone'){assert.ok(c.tones.includes(m%12)||m===c.bass+7||m===c.bass+12);assert.ok(m>=36&&m<=98&&vol<=.45)}}}
  const n=s=>Array.from({length:8},(_,i)=>G.part(i,s,G.chordFor(0,0),G.MOTIFS[0]).length).reduce((a,b)=>a+b);for(let s=1;s<=5;s++)assert.ok(n(s)>n(s-1))});
+
+test('通し演奏：0.2秒の歌い遅れは減点せず、違う音と無音は通さない',()=>{const rows=[60,62,64,65].map((c,i)=>({type:'note',concert:c,t0:i*.3,t1:i*.3+.3})),sing=(d,off=0)=>Array.from({length:90},(_,i)=>{const t=i/50,r=rows.find(x=>t-d>=x.t0&&t-d<x.t1);return {t,midi:r?r.concert+off:null}}),ids=(f,late)=>S.scorePerformance(rows,f,{late}).map(x=>x.grade.id);
+ for(const d of [0,.1,.2])assert.deepEqual(ids(sing(d),S.LATE),['hana','hana','hana','hana'],'遅れ'+d);assert.notDeepEqual(ids(sing(.2),0),['hana','hana','hana','hana']);
+ assert.deepEqual(ids(sing(0,1),S.LATE).filter(x=>x!=='miss'),[]);assert.deepEqual(ids(sing(0).map(f=>({...f,midi:null})),S.LATE),['miss','miss','miss','miss'])});

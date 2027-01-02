@@ -50,7 +50,7 @@ globalThis.SJ = globalThis.SJ || {};
     const rungs = Array.from({ length: 29 }, (_, q) => SJ.degreeNote(SJ.tonicMidiNear(o.fifths, U.inst().base), o.fifths, q - 11)), posOf = m => { let q = 1; while (q < rungs.length - 1 && rungs[q].midi < m) q++; const a = rungs[q - 1], b = rungs[q]; return a.d + (m - a.midi) / (b.midi - a.midi) * (b.d - a.d); };
     const WORD = { hana: ['PERFECT', '#ffef5c'], double: ['GREAT', '#37ecf0'], maru: ['GOOD', '#ffffff'], miss: ['MISS', '#a79bbd'] };
     function judge(n) {
-      const q = SJ.scorePerformance([{ type: 'note', concert: n.concert, t0: n.b0 * u, t1: n.b1 * u }], frames, { onset: .35, onsetMax: .3 })[0], ok = q.grade.points > 0, x = n.b0 * u; n.done = true; n.ok = ok;
+      const q = SJ.scorePerformance([{ type: 'note', concert: n.concert, t0: n.b0 * u, t1: n.b1 * u }], frames, { onset: .35, onsetMax: .3, late: SJ.LATE })[0], ok = q.grade.points > 0, x = n.b0 * u; n.done = true; n.ok = ok;
       r.log.push({ grade: q.grade, cents: q.cents, label: n.label }); r.points += q.grade.points; r.combo = ok ? r.combo + 1 : 0; r.maxCombo = Math.max(r.maxCombo, r.combo); U.remember(n.midi, q.cents !== null && ok ? q.cents : null); if (q.grade.id === 'hana') U.st.hana++;
       for (const f of fx) if (f.k === 'word') f.life = Math.min(f.life, .12);
       const y = yOf(n.d), [w, c] = WORD[q.grade.id]; fx.push({ k: 'word', x: hx + s, y: Math.max(40, y - s * 3), text: w, c, life: .9, z: q.grade.id === 'hana' ? 30 : 24 });
@@ -68,7 +68,7 @@ globalThis.SJ = globalThis.SJ || {};
       const c0 = A.ctx.currentTime - zero + .07, mine = own.some(([a, b]) => c0 > a && c0 < b);
       if (volume && !ears && !mine && beat > 1 && !o.notes.some(n => beat > n.b0 - .5 && beat < n.b1 + .5)) duck.partner(now, L.rms);
       if (volume && !ears) { const want = mine ? duck.own(now, L.rms) : 1; if (want !== vol) { volume(vol = want); } duck.set(now, vol); A.floor = duck.floor; r.dip = mine ? vol : r.dip; } frames.push({ t: L.t - zero - (A.ctx.currentTime - A.heard()) - .02, midi: L.midi }); if (frames.length > 900) frames.splice(0, 300);
-      for (const n of o.notes) if (!n.done && now > n.b1 * u + .05) judge(n);
+      for (const n of o.notes) if (!n.done && now > n.b1 * u + SJ.LATE + .02) judge(n);
       const cur = o.notes.find(n => beat >= n.b0 && beat < n.b1), ref = cur || o.notes.find(n => !n.done) || o.notes.at(-1), call = o.cues.some(c => beat >= c.b0 && beat < c.b1); r.target = cur ? cur.concert : null;
       // 声の高さ → 主人公の高さ。仲間の番に鳴っている音には反応させない。
       let c = null; if (L.midi !== null && (cur || !call || ears)) c = SJ.centsFrom(ref.concert, L.midi); const goal = c === null ? (cur ? S.y + 26 * dt * 3 : yOf(ref.d) + Math.sin(t * 3) * 4) : yOf(ref.d) - bendY(c), py = S.y; S.y += (SJ.clamp(goal, s * 2, H - s * 2) - S.y) * Math.min(1, dt * (c === null ? 3 : 20)); S.tilt += ((S.y - py) * .05 - S.tilt) * .2;
