@@ -66,3 +66,4 @@ test('譜面の読替え：実音が変わらず、コツの段数とも合う',
   src.forEach((n,k)=>{const c=S.midiOf(n.d,n.alter)-s.shift;assert.equal(S.mod(c-q.concert[k],12),0);assert.equal(S.midiOf(to[k].d,to[k].alter)-i.shift,q.concert[k]);assert.equal(q.labels[k],S.solfa(to[k]));if(q.to.fifths===f+tip.keys)assert.equal(S.mod(n.d-B[s.clef]+B[i.clef]+tip.step-to[k].d,7),0,i.id+s.id+cf)})}
  const tp=S.instrument('bb-trumpet'),b=S.SOURCES[0];assert.deepEqual(S.readAs({clef:'bass',fifths:-2,items:[20,22,24].map(d=>({type:'note',d,acc:null,dur:1}))},b,tp).labels,['ド','ミ','ソ']);assert.deepEqual(S.readTip(b,tp),{step:3,keys:2});assert.deepEqual(S.readTip(b,S.instrument('alto-sax')),{step:0,keys:3});
 });
+test('高さ：チューバの最低音域（F♯1・G1）も聴きとる',()=>{for(const sr of [44100,48000])for(const m of [30,31,33]){const f=S.toHz(m,442),r=S.detect(tone(f,sr,4096,[.4,1,.9,.7,.5,.3]),sr);assert.ok(r.conf>.82&&Math.abs(1200*Math.log2(r.f/f))<8,sr+' '+m+' '+r.f)}});

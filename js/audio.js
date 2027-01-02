@@ -77,7 +77,7 @@ globalThis.SJ = globalThis.SJ || {};
       // 120Hzの画面でも、聴くのは1秒に約60回まで（窓は0.085秒あるので、それ以上は同じ答えになる）
       const now = performance.now(); if (latest && now - heardAt < 10) return latest; heardAt = now;
       // 声に数えない小ささなら、高さは計算しない
-      const gate = Math.max(.0025, A.floor || 0); analyser.getFloatTimeDomainData(buf); const r = SJ.detect(buf, ctx.sampleRate, 50, 2100, gate), ok = r.conf > .82 && r.rms > gate;
+      const gate = Math.max(.0025, A.floor || 0); analyser.getFloatTimeDomainData(buf); const r = SJ.detect(buf, ctx.sampleRate, 38, 2100, gate), ok = r.conf > .82 && r.rms > gate;
       return latest = { midi: ok ? SJ.toMidi(r.f, A.a4) : null, rms: r.rms, t: ctx.currentTime - 2048 / ctx.sampleRate };
     },
   };

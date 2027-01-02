@@ -20,7 +20,7 @@ globalThis.SJ = globalThis.SJ || {};
   }
   // YIN（差分関数＋累積平均正規化）。約22〜24kHzに落として計算を軽くし、
   // 最後に元の細かさの信号で周期を詰め直して高い音の誤差を減らす。
-  function detect(buf, sr, minHz = 50, maxHz = 2100, gate = 0) {
+  function detect(buf, sr, minHz = 38, maxHz = 2100, gate = 0) {
     const k = Math.max(1, Math.floor(sr / 22000)), rate = sr / k, n = Math.floor(buf.length / k);
     if (!work || work.x.length !== n) { const N = 2 ** Math.ceil(Math.log2(n)); work = { x: new Float32Array(n), d: new Float64Array(n), diff: new Float64Array(n), re: new Float64Array(N), im: new Float64Array(N) }; }
     const { x, d, diff } = work; let mean = 0;
