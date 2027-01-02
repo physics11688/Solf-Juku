@@ -24,7 +24,7 @@ globalThis.SJ = globalThis.SJ || {};
     7: ['16分休符', '16分休符・八分休符＋16分', { one: [['rsss', 'ssss', 'ress', 'tre'], ['rse', 'sse', 'rsss', 'ress'], ['rer', 'ses', 'rsss', 'rE']], two: [], fill: ['q', 'q', 'ee'] }],
     5: ['迷いやすいリズム', '中抜きの三連符と付点八分', { one: [['tr', 'des', 'ee', 'ses'], ['tr', 'des', 't3', 'ess'], ['t3', 'ses', 'sse', 'ess']], two: [['T2', 'eqe', 'de', 'q ee']], fill: ['q', 'q', 'ee'] }],
   };
-  const ORDER = [1, 2, 3, 7, 4, 6, 5];
+  const ORDER = [1, 2, 3, 7, 4, 6, 5], blind = lv => !U.st.rhythmOpen && ORDER.indexOf(lv) >= 3; // blind：4つ目の段階からは、鳴り終わるまで楽譜を見せない（設定で変えられる）
   // まとまりの並び → 音の一覧 { t 始まり（拍）, d 長さ, rest, tied 前の音からタイでつながる }
   const notes = cells => { let t = 0; return cells.flatMap((c, k) => { const [, , ns, tri] = cell(c); return ns.map((n, i) => { const o = { t, d: len(n, tri), v: n[0], dot: n[1] === '.', rest: n[1] === 'r', tri: !!tri, k, tied: !i && !!k && cells[k - 1].endsWith('~') }; t += o.d; return o; }); }); };
   const onsets = cells => notes(cells).filter(n => !n.rest && !n.tied).map(n => n.t.toFixed(3)).join();
@@ -82,6 +82,7 @@ globalThis.SJ = globalThis.SJ || {};
   function desk(el) {
     el.innerHTML = `${U.drills()}${U.coach(3, 'カウントのあとに2小節のリズムが鳴るよ。同じ楽譜を選ぼう。')}
       <div class="levels">${ORDER.map((n, k) => [n, k, ...LEVELS[n]]).map(([n, k, t, d]) => `<button data-rhythm="${n}"><em>${k + 1}</em><span><b>${t}</b><small>${d}</small></span>${U.stars(U.starOf('rhythm-' + n))}</button>`).join('')}</div>
+      <h3>4〜7の楽譜を出すとき</h3><div class="seg" role="radiogroup" aria-label="4〜7の楽譜を出すとき">${['鳴り終わってから', '最初から'].map((t, k) => `<button role="radio" aria-checked="${+!!U.st.rhythmOpen === k}" data-ropen="${k}">${t}</button>`).join('')}</div>
       <h3>リズムが鳴っているあいだ</h3><div class="seg" role="radiogroup" aria-label="リズムが鳴っているあいだ">${BEATS.map((t, k) => `<button role="radio" aria-checked="${+!!U.st.rhythmBeat === k}" data-rbeat="${k}">${t}</button>`).join('')}</div><p class="sub">難しいときは「拍も鳴らす」にすると、拍の頭が分かります。</p>
       <h3>迷いやすい形の聴き比べ</h3><div class="just rcomp">${PAIR.map(c => `<div><p><b>${cell(c)[0]}</b></p>${draw([c, c], widths([[c, c]]), 112)}<button data-rhear="${c}">聴く</button></div>`).join('')}</div><p class="sub">四分音符＝100、4分の4拍子です。</p>`;
   }
@@ -92,11 +93,11 @@ globalThis.SJ = globalThis.SJ || {};
     for (let k = 0; k < 10; k++) {
       let q; do q = ask(lv); while (q.opts[q.right].join() === last); last = q.opts[q.right].join(); const width = Math.min(560, $('#app').clientWidth - 36), wid = widths(q.opts), beat = !!U.st.rhythmBeat;
       U.frame(`${U.scoreBar(r, k, 10)}${U.duel(r)}<div class="rsay"><p id="say" class="say" aria-live="polite"></p><div id="stamp"></div></div>
-        <div class="opts rhythm">${q.opts.map((o, n) => `<button data-v="${n}" aria-label="${n + 1}番の楽譜">${draw(o, wid, width)}</button>`).join('')}</div><div class="row" id="rRow"><button id="again">もう一度聴く</button></div><p class="combo" id="combo"></p>`, 'play rplay'); SJ.paintAll($('#app'));
+        <div class="opts rhythm${blind(lv) ? ' wait' : ''}">${q.opts.map((o, n) => `<button ${blind(lv) ? 'disabled ' : ''}data-v="${n}" aria-label="${n + 1}番の楽譜">${draw(o, wid, width)}</button>`).join('')}</div><div class="row" id="rRow"><button id="again">もう一度聴く</button></div><p class="combo" id="combo"></p>`, 'play rplay'); SJ.paintAll($('#app'));
       const btn = n => document.querySelector(`.opts [data-v="${n}"]`), say = t => { if ($('#say') && $('#say').textContent !== t) $('#say').textContent = t; };
       let heard = 0, pick = null, go = play(q.opts[q.right], { beat }); $('#again').onclick = () => { heard++; go = play(q.opts[q.right], { beat }); }; document.querySelectorAll('.opts button').forEach(b => b.onclick = () => pick ??= b);
       r.answer = String(q.right); r.cells = q.opts[q.right];
-      while (!pick) { const b = (A.ctx.currentTime - go) / BEAT; say(b < 0 ? `カウント ${Math.max(1, Math.floor(b) + 5)}` : b < 4 ? '1小節目' : b < 8 ? '2小節目' : 'どの楽譜？'); await U.sleep(30, r); }
+      let hidden = blind(lv); while (!pick) { const b = (A.ctx.currentTime - go) / BEAT; if (hidden && b >= 8) { hidden = false; $('.opts').classList.remove('wait'); document.querySelectorAll('.opts button').forEach(x => x.disabled = false); } say(b < 0 ? `カウント ${Math.max(1, Math.floor(b) + 5)}` : b < 4 ? '1小節目' : b < 8 ? '2小節目' : 'どの楽譜？'); await U.sleep(30, r); }
       const n = +pick.dataset.v, ok = n === q.right; A.silence(); r.answer = null; document.querySelectorAll('.opts button').forEach(b => { b.onclick = null; b.classList.add(b === pick || b === btn(q.right) ? 'keep' : 'off'); }); if (!ok) pick.classList.add('ng'); btn(q.right).classList.add('ok'); $('#again').disabled = true;
       const d = ok ? null : diff(q.opts[q.right], q.opts[n]); if (d) { const key = [d[2], d[3]].sort().join('」と「'); mixed.set(key, (mixed.get(key) || 0) + 1); }
       await U.settle(r, { grade: ok ? SJ.GRADES[heard ? 1 : 0] : SJ.MISS, label: String(k + 1), pc: 0 });
@@ -111,6 +112,6 @@ globalThis.SJ = globalThis.SJ || {};
   });
 
   document.addEventListener('click', e => { const b = e.target.closest('button'), d = b?.dataset; if (!d) return;
-    if (d.rhythm) quiz(+d.rhythm); else if (d.rhear) hear(d.rhear).catch(x => U.toast(x.message)); else if (d.rbeat) { U.st.rhythmBeat = d.rbeat === '1'; U.save(); document.querySelectorAll('[data-rbeat]').forEach(x => x.setAttribute('aria-checked', x === b)); } });
+    if (d.ropen) { U.st.rhythmOpen = d.ropen === '1'; U.save(); document.querySelectorAll('[data-ropen]').forEach(x => x.setAttribute('aria-checked', x === b)); } else if (d.rhythm) quiz(+d.rhythm); else if (d.rhear) hear(d.rhear).catch(x => U.toast(x.message)); else if (d.rbeat) { U.st.rhythmBeat = d.rbeat === '1'; U.save(); document.querySelectorAll('[data-rbeat]').forEach(x => x.setAttribute('aria-checked', x === b)); } });
   SJ.rhythm = { desk, ask, notes, onsets, diff, draw, widths, cell, CELLS, LEVELS, ORDER };
 })();
