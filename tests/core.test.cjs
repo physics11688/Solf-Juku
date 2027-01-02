@@ -60,3 +60,9 @@ test('和音：きらきら星に合う和音がつき、楽器を変えても�
 test('和音：短調・休符だけ・小節線なし・空の楽譜でも壊れない',()=>{const n=(d,dur=1)=>({type:'note',d,acc:null,dur,dot:false}),r={type:'rest',dur:4,dot:false},B={type:'bar'},sc=items=>({fifths:0,clef:'treble',items});const m=S.harmonize(sc([n(33),n(35),n(37),n(35),B,n(34),n(36),n(32),n(34),B,n(33,4),B]),0);assert.deepEqual([m.at(-1).root,m.at(-1).third],[9,3]);assert.equal(S.harmonize(sc([r,B]),0).length,0);assert.ok(S.harmonize(sc([r,B,n(28),n(30)]),0).length);const long=S.harmonize(sc(Array.from({length:37},(_,i)=>n(28+i%5,.5))),0);assert.equal(long.at(-1).b1,18.5);for(let i=1;i<long.length;i++)assert.equal(long[i].b0,long[i-1].b1)});
 
 test('出題：同じ高さの音が続かない',()=>{for(const f of [-5,0,5])for(const l of S.LESSONS)for(let k=0;k<40;k++){const q=S.makeQuestions(l,S.tonicMidiNear(f,60),f,10);q.forEach((n,i)=>assert.ok(!i||n.midi!==q[i-1].midi,l.title))}});
+
+test('譜面の読替え：実音が変わらず、コツの段数とも合う',()=>{const B={treble:30,bass:18};
+ for(const i of S.INSTRUMENTS)for(const s of S.SOURCES)for(let cf=-5;cf<=1;cf++){const f=S.transposeKey(cf,s.shift),t=S.tonicMidiNear(f,s.base),q=S.readAs({clef:s.clef,fifths:f,items:[-3,0,2,8].map(x=>({type:'note',d:S.degreeNote(t,f,x).d,acc:null,dur:1}))},s,i),tip=S.readTip(s,i),src=S.withAlters(q.from),to=S.withAlters(q.to);
+  src.forEach((n,k)=>{const c=S.midiOf(n.d,n.alter)-s.shift;assert.equal(S.mod(c-q.concert[k],12),0);assert.equal(S.midiOf(to[k].d,to[k].alter)-i.shift,q.concert[k]);assert.equal(q.labels[k],S.solfa(to[k]));if(q.to.fifths===f+tip.keys)assert.equal(S.mod(n.d-B[s.clef]+B[i.clef]+tip.step-to[k].d,7),0,i.id+s.id+cf)})}
+ const tp=S.instrument('bb-trumpet'),b=S.SOURCES[0];assert.deepEqual(S.readAs({clef:'bass',fifths:-2,items:[20,22,24].map(d=>({type:'note',d,acc:null,dur:1}))},b,tp).labels,['ド','ミ','ソ']);assert.deepEqual(S.readTip(b,tp),{step:3,keys:2});assert.deepEqual(S.readTip(b,S.instrument('alto-sax')),{step:0,keys:3});
+});

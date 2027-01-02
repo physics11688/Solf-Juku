@@ -134,3 +134,10 @@ label select,.sheet,.board{border:3px solid #2b1248;border-radius:16px}.tools bu
 .today .lv{text-align:left;min-width:0;margin-bottom:12px}.today .lv i{margin-top:4px}.games em i{font-style:normal;font-weight:500;color:var(--dim);margin-left:12px}
 .stage .card .how{text-align:center;margin-top:4px}details{margin-top:20px}summary{cursor:pointer;min-height:40px;font-weight:700}
 @media(max-width:350px){.home .top .me{max-width:96px}.home .tabs button{font-size:12px}}
+
+/* ---- 譜面の読替え */
+.from{display:grid;grid-template-columns:1fr 1fr;gap:10px}.from button{text-align:left;padding:8px 12px;line-height:1.35}.from button:first-child:nth-last-child(odd){grid-column:1/3}.from b,.from small{display:block}.from b{font-size:15px}.from small{font-size:12px;font-weight:500;color:var(--dim)}.from [aria-checked=true]{background:var(--mint)}.from [aria-checked=true] small{color:#2b1248}
+.tip{background:#fff;border:3px solid #2b1248;border-radius:20px;padding:12px 14px;margin-top:18px}.tip>b{font-family:var(--hand);font-weight:400;font-size:18px}.tip em{font-style:normal;font-weight:700;color:var(--red)}.tip .sheet{border:0;margin:6px -14px 0;padding:0;border-radius:0}
+.levels{display:grid;gap:12px}.levels button{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px}.levels span:nth-child(2){flex:1}.levels b{display:block;font-family:var(--hand);font-weight:400;font-size:19px;line-height:1.35}.levels small{display:block;font-size:13px;line-height:1.45;font-weight:500;color:var(--dim)}.levels .fast{color:var(--red);font-weight:700}.levels em{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#2b1248;color:#ffef5c;font-style:normal;font-family:var(--hand);font-weight:400;font-size:18px}.levels .stars{flex:none}.levels .stars svg{width:20px}
+.board.read{padding:6px 0}.board.read svg,.tip svg{margin:auto}.play .part{text-align:center;margin-bottom:6px}svg .stem.target{stroke:var(--pink)}
+.read #stamp{place-items:center end;padding-right:10px}.read #stamp .word{font-size:30px}

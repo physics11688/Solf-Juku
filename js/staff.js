@@ -35,7 +35,7 @@ globalThis.SJ = globalThis.SJ || {};
     return g(name, x, base - s * (n.dur >= 4 ? 3 : 2), s, cls) + (n.dot ? `<circle class="${cls}" cx="${x + s * 1.6}" cy="${base - s * 2.5}" r="${s * .2}"/>` : '');
   }
   // 楽譜全体。marks[i] は色分け用のクラス、names は階名を書くかどうか。
-  function drawScore(score, width, { s = 9, marks = {}, selected = -1, names = true } = {}) {
+  function drawScore(score, width, { s = 9, marks = {}, selected = -1, names = true, labels = null } = {}) {
     const items = withAlters(score), rows = []; let row = null;
     const start = head(score.clef, score.fifths, s, 0, s).x;
     const wid = n => n.type === 'bar' ? s * 1.6 : s * (2.5 + 1.5 * Math.sqrt(beatsOf(n))) + (n.acc !== null && n.acc !== undefined ? s * 1.1 : 0);
@@ -56,7 +56,7 @@ globalThis.SJ = globalThis.SJ || {};
         const w = wid(n) * k, acc = n.acc !== null && n.acc !== undefined ? s * 1.1 : 0, cls = (marks[i] || 'ink') + (i === selected ? ' sel' : '');
         if (n.type === 'bar') { const bx = x + w * .35; o += `<line class="st" x1="${bx}" x2="${bx}" y1="${base}" y2="${base - 4 * s}"/>`; pos[i] = { x: bx, top, bottom: base + under * s }; }
         else { const nx = x + acc + s * .3; o += n.type === 'rest' ? rest(n, nx, base, s, cls) : note(n, score.clef, nx, base, s, cls);
-          if (names && n.type === 'note') o += `<text class="nm ${marks[i] || ''}" x="${nx + s * .6}" y="${base + (under - .7) * s}" font-size="${s * 1.25}">${solfa(n)}</text>`;
+          if (names && n.type === 'note') o += `<text class="nm ${marks[i] || ''}" x="${nx + s * .6}" y="${base + (under - .7) * s}" font-size="${s * 1.25}">${labels ? labels[i] : solfa(n)}</text>`;
           pos[i] = { x: nx + s * .6, top, bottom: base + under * s }; }
         hit += `<rect class="hit" data-i="${i}" x="${x.toFixed(1)}" y="${top}" width="${w.toFixed(1)}" height="${((over + 4 + under) * s).toFixed(1)}"/>`;
         x += w;

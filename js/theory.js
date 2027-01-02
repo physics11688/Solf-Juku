@@ -126,6 +126,23 @@ globalThis.SJ = globalThis.SJ || {};
     }).filter(r => r.type !== 'bar');
   }
 
+  // ---------- 譜面の読替え。ほかの楽器の譜面の種類
+  const SOURCES = [
+    { id: 'bass', name: 'ヘ音記号の実音譜', who: 'トロンボーン・ユーフォニアム・チューバ', shift: 0, steps: 0, clef: 'bass', base: 48 },
+    { id: 'treble', name: 'ト音記号の実音譜', who: 'フルート・オーボエ', shift: 0, steps: 0, clef: 'treble', base: 67 },
+    { id: 'bb', name: 'B♭管の譜面', who: 'クラリネット・トランペット・テナーサックス', shift: 2, steps: 1, clef: 'treble', base: 67 },
+    { id: 'eb', name: 'E♭管の譜面', who: 'アルトサックス・バリトンサックス', shift: 9, steps: 5, clef: 'treble', base: 67 },
+    { id: 'f', name: 'F管の譜面', who: 'ホルン', shift: 7, steps: 4, clef: 'treble', base: 67 },
+  ];
+  // from の譜面を、自分の楽器 ins の移調譜にする。オクターブは自分の音域に近いところへ、全体をまとめて移す。
+  function readAs(score, from, ins) {
+    const to = transposeScore(score, ins.shift - from.shift, ins.steps - from.steps); to.clef = ins.clef; const notes = withAlters(to).filter(n => n.type === 'note'), mean = notes.reduce((a, n) => a + midiOf(n.d, n.alter), 0) / notes.length, o = 7 * Math.round((ins.base + 5 - mean) / 12);
+    for (const n of to.items) if (n.type === 'note') n.d += o;
+    return { from: score, to, labels: notes.map(solfa), concert: notes.map(n => midiOf(n.d + o, n.alter) - ins.shift) };
+  }
+  // コツ：自分の音部記号のつもりで読んだ音から何段ずらすか（−3〜3）と、調号の増減（＋は♯の数）
+  function readTip(from, ins) { const B = { treble: 30, bass: 18 }, v = mod(ins.steps - from.steps + B[from.clef] - B[ins.clef], 7); return { step: v > 3 ? v - 7 : v, keys: transposeKey(0, ins.shift - from.shift) }; }
+
   // 授業の内容。deg = 音階の何番目か（0 = 主音）、c = 半音の変化。
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const LESSONS = [
@@ -171,5 +188,5 @@ globalThis.SJ = globalThis.SJ || {};
   }
 
   Object.assign(SJ, { NAT, SOLFA, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
-    concertName, concertRead, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark });
+    concertName, concertRead, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark, SOURCES, readAs, readTip });
 })();
