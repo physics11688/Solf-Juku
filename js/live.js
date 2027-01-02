@@ -108,5 +108,5 @@ globalThis.SJ = globalThis.SJ || {};
     A.silence(); A.micOff(); A.a4 = U.st.a4; const win = S.heat >= .5; A.sfx(win ? 'hana' : 'miss');
     U.result(r, { ...o, win, title: o.live ? `${o.title}（${U.MODES[U.st.mode][0]}）` : o.title, total: o.notes.length });
   });
-  SJ.live = { stage, song };
+  SJ.live = { stage, song, backing };
 })();

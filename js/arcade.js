@@ -3,6 +3,7 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, P = SJ.play;
   const GAMES = {
+    tap: { name: 'ドレミビート', mon: 5, unit: '曲クリア', text: '曲に乗って、音符をタップで演奏', aim: '譜面を速く読む', silent: true },
     run: { name: 'ボイスラン', mon: 0, unit: '個', text: '声の高さで上下に動き、輪をくぐる', aim: '音程を合わせる', how: ['手本の音が鳴る（手本なしなら、楽譜だけを見る）', '輪が届くまでに、同じ高さで声を伸ばす', 'だんだん速くなる。3回外すと終わり'], guide: true },
     rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '楽譜だけを見て、60秒で何音歌えるか', aim: '初見で歌う', how: ['最初に主音だけが鳴る', '楽譜に出た音を、手本なしで歌う。合えばすぐ次の音へ', '3音続けて合うと2秒増える。時間がなくなると終わり'] },
     relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いただけで何音覚えられるか', aim: '耳と記憶', how: ['パートナーの歌を聴いて覚える。見えるのは最初の音だけ', '同じ順番で歌い返す。1音ごとに待つので、急がなくてよい', '成功すると1音増える。2回間違えると終わり'] },
@@ -18,9 +19,10 @@ globalThis.SJ = globalThis.SJ || {};
     return `<div class="purse"><b class="coin">${st.coins}</b>${run ? `<span>${run}日連続</span>` : ''}<button data-closet="1">着せ替え</button></div><h2>今日の課題</h2><ul>${ms.map(m => `<li class="${m.done ? 'done' : ''}"><span>${m.text}</span><i style="--r:${m.n / m.need}"></i><small>${m.done ? '達成' : `${m.n} / ${m.need}`}</small></li>`).join('')}</ul>`;
   };
   SJ.gameDesk = el => {
-    el.innerHTML = `<h2 class="title">ゲーム</h2><div class="menu">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><small class="aim">${g.aim}</small></span><em>${best(k) ? `<small>最高</small>${show(best(k))}<small>${g.unit}</small>` : ''}</em></button>`).join('')}</div>`;
+    el.innerHTML = `<h2 class="title">ゲーム</h2><div class="menu">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><small class="aim">${g.aim}</small></span><em>${best(k) ? `<small>${k === 'tap' ? '' : '最高'}</small>${show(best(k))}<small>${g.unit}</small>` : ''}</em></button>`).join('')}</div>`;
   };
   function card(k) {
+    if (k === 'tap') return SJ.doremi.page();
     const g = GAMES[k];
     U.frame(`<button class="back" data-tab="game">‹ ゲームの一覧</button><div class="intro" style="${SJ.wall(g.mon)}"><canvas data-mon="${g.mon}" data-sing="1"></canvas></div><div class="card center"><h1>${g.name}</h1><p class="lead center"><b>${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${k === 'fast' ? '実音と楽譜の音' : U.keyName(U.fifths())}</p>${SJ.steps(g.how)}
       ${g.guide ? `<div class="seg" role="radiogroup" aria-label="手本">${[[1, '手本あり'], [0, '手本なし']].map(([v, t]) => `<button role="radio" aria-checked="${!!U.st.guide === !!v}" data-guide="${v}">${t}</button>`).join('')}</div><p class="sub">手本なしは、コインが1.5倍になります。</p>` : ''}
