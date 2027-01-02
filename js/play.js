@@ -5,7 +5,7 @@ globalThis.SJ = globalThis.SJ || {};
   const MISSIONS = [
     [['live', 'ライブを1回成功させる', 'live', 1], ['perfect', 'PERFECTを20回出す', 'perfect', 20], ['combo', '8コンボをつなぐ', 'combo', 8, true]],
     [['run', 'ボイスランで10個くぐる', 'run', 10, true], ['relay', 'メロディーリレーで5音つなぐ', 'relay', 5, true], ['rush', '音取りラッシュで8音取る', 'rush', 8, true]],
-    [['fast', '移調ラッシュで12問正解する', 'fast', 12, true], ['long', 'ロングトーンを10秒保つ', 'long', 10, true], ['quiz', 'クイズで8問正解する', 'quiz', 8]],
+    [['fast', '実音ラッシュで12問正解する', 'fast', 12, true], ['long', 'ロングトーンを10秒保つ', 'long', 10, true], ['quiz', 'クイズで8問正解する', 'quiz', 8]],
   ];
   const ITEMS = {
     hair: ['体の色', [['leaf', 'リーフ', '#c8f02a', 0], ['pink', 'ピンク', '#ff2d9b', 0], ['aqua', 'アクア', '#12c8e6', 80], ['violet', 'バイオレット', '#9a3bff', 80], ['orange', 'オレンジ', '#ff7a00', 120], ['lime', 'ライム', '#7fdc1f', 120], ['silver', 'シルバー', '#c9cfe0', 200], ['black', 'ブラック', '#3a3158', 200]]],

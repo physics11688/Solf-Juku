@@ -1,4 +1,4 @@
-// ゲーム：声で操作する4種と、早押しの移調ラッシュ。譜面はすべて、選んだ楽器の移調譜。
+// ゲーム：声で操作する4種と、早押しの実音ラッシュ。譜面はすべて、選んだ楽器の移調譜。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
   const U = SJ.ui, A = SJ.audio, T = Math.PI * 2, P = SJ.play;
@@ -7,7 +7,7 @@ globalThis.SJ = globalThis.SJ || {};
     rush: { name: '音取りラッシュ', mon: 5, unit: '音', text: '60秒で何音歌えるか', how: '最初に主音が鳴ります。出てくる音を次々に歌い、音程が合ったら次へ進みます。3音続けると時間が2秒増えます。' },
     relay: { name: 'メロディーリレー', mon: 2, unit: '音', text: '聴いて覚えて、歌い返す', how: 'パートナーが歌い終わったら、同じ順番で歌います。最初の音は主音です。2回間違えると終わりです。' },
     long: { name: 'ロングトーン', mon: 6, unit: '秒', text: '同じ高さを長く保つ。楽器も可', how: '光の帯の中に線を保ちます。帯はだんだん狭くなります。最長30秒です。自分の楽器で、表示された音を吹いても遊べます。' },
-    fast: { name: '移調ラッシュ', mon: 3, unit: '問', text: '実音と楽譜の音の早押し', how: '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減ります。マイクは使いません。' },
+    fast: { name: '実音ラッシュ', mon: 3, unit: '問', text: '実音と楽譜の音の早押し', how: '正解で時間が増え（最初は1秒、30問から0.4秒）、間違えると4秒減ります。マイクは使いません。' },
   };
   const best = k => U.st.best['game-' + k]?.score || 0, show = v => Number.isInteger(v) ? v : v.toFixed(1);
 
@@ -139,7 +139,7 @@ globalThis.SJ = globalThis.SJ || {};
     const m = SJ.median(all); if (m !== null) { r.log.push({ grade: SJ.gradeOf(m), cents: m }); U.remember(n.midi, m); } r.extra = m === null ? '音が検出できませんでした。' : `音の中心は ${U.tell(m)} でした。`; finish(r, 1, 2);
   });
 
-  // ---------- 移調ラッシュ
+  // ---------- 実音ラッシュ
   const fast = U.guard(async () => {
     const r = U.begin(); await A.ready(); if (r.dead) throw U.STOP; Object.assign(r, { k: 'fast', log: [], points: 0, combo: 0, maxCombo: 0, score: 0 }); const mine = U.inst(); let left = 60, last = performance.now(), make = U.makers.quiz(mine);
     U.frame(`<div class="hud"><button class="quit" data-tab="game">やめる</button><div class="count"><b id="sc">0</b><small>問</small></div><div class="clock"><b id="left">60</b><small>秒</small></div></div><div class="duel" style="${SJ.wall(3)}"><canvas id="dh" data-hero></canvas><b id="ask" class="ask"></b><canvas data-mon="3" data-sing="1"></canvas></div><div class="fuse"><i id="fuse"></i></div><p id="say" class="say"></p><div class="opts four" id="ops"></div><p class="combo" id="combo"></p>`, 'play'); SJ.paintAll(U.$('#app'));
