@@ -48,7 +48,7 @@ globalThis.SJ = globalThis.SJ || {};
       return v => duck.gain.setTargetAtTime(v, ctx.currentTime, .035);
     },
     // ビート用のバンド（js/band.js）。打楽器の粒立ちをつぶさないよう、出口は専用のゆるい圧縮にする
-    async band() { const set = await SJ.band.samples(ctx), c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 8; c.ratio.value = 6; c.attack.value = .006; c.release.value = .14; c.connect(ctx.destination);
+    async band() { const set = await SJ.band.samples(), c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 8; c.ratio.value = 6; c.attack.value = .006; c.release.value = .14; c.connect(ctx.destination);
       return new SJ.band.Band(ctx, c, set, { a4: A.a4, keep: (o, g) => { live.add(o); o.onended = () => { live.delete(o); g.disconnect(); }; }, gone: () => c.disconnect() }); },
     PAD: [0, 1, .5, .3, .14, .08, .04], BASS: 1.25, CHORD: .15,
     silence() { for (const o of live) { try { o.stop(); } catch {} } live.clear(); rest(); },

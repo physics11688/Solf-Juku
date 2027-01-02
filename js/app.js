@@ -77,13 +77,15 @@ globalThis.SJ = globalThis.SJ || {};
   }
   const MODE_GAME = { echo: 'パートナーが全部歌ってくれる', tonic: 'パートナーが歌うのは、各フレーズの最初の音だけ', cold: '楽譜だけを見て歌う' };
   function deskEar() { $('#desk').innerHTML = `${drills()}${coach(5, '主音の次に鳴る音は、自分の楽譜でどの音？ マイクは使わないよ。')}${lessonList('ear-')}`; }
-  function deskQuiz() {
+  // 伴奏の音作りは、選んでいるあいだに裏で済ませておく
+  const warm = SJ.warmBand = () => { if (!st.calm) SJ.band?.samples().catch(() => {}); };
+  function deskQuiz() { warm();
     $('#desk').innerHTML = `${drills()}${coach(1, '「実音B♭（ベー）ください」。すぐ自分の音が出せる？ 実音と楽譜を行き来するクイズ。')}
       ${pace()}<button class="go" data-quiz="1">始める</button><div class="center">${stars(starOf('quiz'))}</div>
       <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => SJ.concertName(60 + n - inst().shift - SJ.reader.semis)).map(n => `<td>${n}<small>${SJ.concertRead(n)}</small></td>`).join('')}</tr></table>`;
   }
 
-  function deskGerman() {
+  function deskGerman() { warm();
     $('#desk').innerHTML = `${drills()}${coach(4, '合奏で「フィス」「エス」と言われたら？ 自分の楽譜のドレミに置き換えるクイズ。')}
       ${pace()}<button class="go" data-german="1">始める</button><div class="center">${stars(starOf('german'))}</div>
       <h2>${inst().name}の早見表</h2><div class="names">${SJ.germanFor(inst()).map(n => `<div><b>${n.name}</b><small>${n.read}</small><em>${SJ.solfa(n)}</em></div>`).join('')}</div>`;

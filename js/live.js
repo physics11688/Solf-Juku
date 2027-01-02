@@ -27,7 +27,7 @@ globalThis.SJ = globalThis.SJ || {};
     U.frame(`<div class="hud"><button class="quit" data-go="home">やめる</button><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(0)"></em></i></div></div>
       <div class="arena"><canvas id="game" role="img" aria-label="かけあいライブ"></canvas></div><p class="sub center part">${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}・${U.keyName(o.fifths)}</p><div class="under"><p id="say" class="say" aria-live="polite">${o.cues.length > 1 ? `パートナーの歌を聴いて、歌い返す` : '楽譜どおりに歌う'}</p>
       <div class="stats"><span>コンボ <b id="cb">0</b></span><span>スコア <b id="sc">0</b></span></div></div>`, 'play fight');
-    const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), K = Math.min(2, devicePixelRatio || 1); cv.width = W * K; cv.height = H * K; cv.style.width = W + 'px'; g.scale(K, K);
+    const $ = U.$, cv = $('#game'), g = cv.getContext('2d'), W = cv.parentNode.clientWidth, H = Math.round(SJ.clamp(innerHeight * .56, 300, 500)), size = () => { const K = SJ.fine(); cv.width = W * K; cv.height = H * K; g.setTransform(K, 0, 0, K, 0, 0); }, turn = SJ.pacer(size); cv.style.width = W + 'px'; size();
     const end = Math.max(...o.notes.map(n => n.b1)) + 1, zero = A.ctx.currentTime + .25 + 4 * u;
     // ---- 音の予約
     for (let b = -4; b < (o.audio ? 0 : end); b++) { const t = zero + b * u; if (b < 0) { A.click(t, b === -4); continue; } A.drum(t, b % 2 ? 'snare' : 'kick'); A.drum(t + u / 2, 'hat'); }
@@ -62,7 +62,7 @@ globalThis.SJ = globalThis.SJ || {};
     }
     const bendY = c => Math.sign(c) * (Math.abs(c) <= 50 ? Math.abs(c) / 50 * s * .8 : s * .8 + (Math.min(700, Math.abs(c)) - 50) / 100 * s * .5);
     let last = performance.now(), vol = 1;
-    await new Promise((ok, no) => { const loop = () => { if (r.dead) return no(U.STOP); const nowMs = performance.now(), dt = Math.min(.05, (nowMs - last) / 1000), t = nowMs / 1000; last = nowMs; const now = A.heard() - zero, beat = now / u;
+    await new Promise((ok, no) => { const loop = at => { if (r.dead) return no(U.STOP); if (!turn(at)) return requestAnimationFrame(loop); const nowMs = performance.now(), dt = Math.min(.05, (nowMs - last) / 1000), t = nowMs / 1000; last = nowMs; const now = A.heard() - zero, beat = now / u;
       const L = A.listen();
       // スピーカーのとき：仲間の番に回り込みの大きさを測り、自分の番は声の大きさに合わせて伴奏を残す
       const c0 = A.ctx.currentTime - zero + .07, mine = own.some(([a, b]) => c0 > a && c0 < b);

@@ -2,6 +2,16 @@
 // 主人公＝声の高さで体の色が変わるカメレオン。パートナー＝電線の鳥。五線は電線。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
+  // 絵の細かさ。コマ落ちが続く端末では自動で下げ、下げても変わらなければ元に戻す
+  const STEPS = [2, 1.5, 1]; let fineAt = 0, stuck = false;
+  const fine = () => Math.min(STEPS[fineAt], globalThis.devicePixelRatio || 1);
+  // ゲーム画面の繰り返し。draw は1秒に約60回まで（120Hzの画面で2倍描かない）。resize は細かさを変えたときに呼ぶ
+  function pacer(resize) {
+    let last = -999, n = -60, sum = 0, before = 0, slow = 0; // 始まりの1秒は準備で遅れるので数えない
+    return now => { const d = now - last; if (d < 11) return false; last = now; if (stuck || d > 250) return true; if (++n <= 0) return true; sum += d; if (n < 60) return true; const avg = sum / n; n = sum = 0;
+      if (before) { if (avg > before * .88) { fineAt--; stuck = true; resize(); } before = 0; } else if ((slow = avg > 22 ? slow + 1 : 0) > 1 && fineAt < STEPS.length - 1 && STEPS[fineAt + 1] < (globalThis.devicePixelRatio || 1)) { before = avg; slow = 0; fineAt++; resize(); }
+      return true; };
+  }
   const INK = '#2b1248', T = Math.PI * 2, paths = new Map();
   const P = d => { let p = paths.get(d); if (!p) paths.set(d, p = new Path2D(d)); return p; };
   const shape = (g, d, fill, w = 8) => { const p = P(d); g.fillStyle = fill; g.fill(p); if (w) { g.lineWidth = w; g.strokeStyle = INK; g.stroke(p); } };
@@ -85,7 +95,7 @@ globalThis.SJ = globalThis.SJ || {};
     if (kind === 'hill') { hill(.78, far, .2); hill(.9, near, .14); } else if (kind === 'sea') { out.push([`M0 ${n(h * .74)}H${w}V${h}H0Z`, far, 1], [`M0 ${n(h * .87)}H${w}V${h}H0Z`, near, 1]); for (let k = 0; k < 9; k++) out.push([`M${n(R(k) * w)} ${n(h * (.78 + .2 * R(k + 9)))}h${n(h * .12)}v3h-${n(h * .12)}Z`, '#fff', .6]); } else { town(.62, h * .13, far, 0); town(.76, h * .19, near, 20); if (kind === 'night') for (let k = 0; k < 16; k++) out.push([`M${n(R(k + 120) * w)} ${n(h * (.9 + .08 * R(k + 140)))}h5v6h-5Z`, '#ffe27a', .9]); }
     return out; };
   const sheets = new Map(); // 描いた空を1枚の絵として使い回す
-  function sky(g, w, h, i, zoom = Math.min(2, globalThis.devicePixelRatio || 1)) { const id = [w, h, i, zoom].join(); let c = sheets.get(id); if (!c) { if (sheets.size > 6) sheets.clear(); c = document.createElement('canvas'); c.width = w * zoom; c.height = h * zoom; const q = c.getContext('2d'), v = q.createLinearGradient(0, 0, 0, h); q.scale(zoom, zoom); v.addColorStop(0, SKIES[i % 8][0]); v.addColorStop(1, SKIES[i % 8][1]); q.fillStyle = v; q.fillRect(0, 0, w, h); for (const [d, f, a] of scene(i, w, h)) { q.globalAlpha = a; q.fillStyle = f; q.fill(new Path2D(d)); } sheets.set(id, c); } g.drawImage(c, 0, 0, w, h); }
+  function sky(g, w, h, i, zoom = SJ.fine()) { const id = [w, h, i, zoom].join(); let c = sheets.get(id); if (!c) { if (sheets.size > 6) sheets.clear(); c = document.createElement('canvas'); c.width = w * zoom; c.height = h * zoom; const q = c.getContext('2d'), v = q.createLinearGradient(0, 0, 0, h); q.scale(zoom, zoom); v.addColorStop(0, SKIES[i % 8][0]); v.addColorStop(1, SKIES[i % 8][1]); q.fillStyle = v; q.fillRect(0, 0, w, h); for (const [d, f, a] of scene(i, w, h)) { q.globalAlpha = a; q.fillStyle = f; q.fill(new Path2D(d)); } sheets.set(id, c); } g.drawImage(c, 0, 0, w, h); }
   // 五線＝電線。白い帯の上にまっすぐ張り、右端の電柱に留める
   function wires(g, w, top, bottom, base, s) { g.fillStyle = 'rgba(255,255,255,.86)'; g.fillRect(0, top, w, bottom - top); g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(w - s * .95, -20, s * .62, 9999, 3); g.fillStyle = '#a8683c'; g.fill(); g.stroke(); g.beginPath(); g.lineWidth = 1.8; for (let q = 0; q < 5; q++) { g.moveTo(0, base - q * s); g.lineTo(w, base - q * s); } g.stroke(); for (let q = 0; q < 5; q++) disc(g, w - s * .64, base - q * s, s * .17, '#fff', 1.8); }
   // ゲーム画面の下に並べる、音名の色見本。now の音を大きくする
@@ -98,7 +108,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   // 画面に置いた <canvas data-mon="0"> などを1枚絵で描く。足もとは必ず高さの86%（電線の位置）
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  function paintOne(c, t = 1) { const w = c.clientWidth || 64, h = c.clientHeight || 64, k = Math.min(2, devicePixelRatio || 1); const pw = Math.floor(w * k), ph = Math.floor(h * k), g = c.getContext('2d'); if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; } else g.clearRect(0, 0, pw, ph); g.save(); const d = c.dataset, o = { t, sing: d.sing === '1', happy: d.happy === '1' }, foot = h * .86; g.scale(k, k);
+  function paintOne(c, t = 1) { const w = c.clientWidth || 64, h = c.clientHeight || 64, k = SJ.fine(); const pw = Math.floor(w * k), ph = Math.floor(h * k), g = c.getContext('2d'); if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; } else g.clearRect(0, 0, pw, ph); g.save(); const d = c.dataset, o = { t, sing: d.sing === '1', happy: d.happy === '1' }, foot = h * .86; g.scale(k, k);
     if (!c.closest('.duel,.intro,.perch,.top')) { g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.moveTo(0, foot); g.lineTo(w, foot); g.stroke(); }
     if (d.hero !== undefined) { const small = h < 80, z = Math.min(w / 545, h / (small ? 560 : 640)), r = z / .0072; hero(g, w / 2 + z * 232, (small ? h * .8 : foot) - z * 318, r, o); }
     else { const r = Math.min(h * .41, w * .46); monster(g, +d.mon, w * .53, foot - r * .97, r, o); if (d.lock === '1') { g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#6d5f86'; g.fillRect(0, 0, w, h); } } g.restore(); }
@@ -106,5 +116,5 @@ globalThis.SJ = globalThis.SJ || {};
   let clock = null; // 動く絵は1つの時計でまとめて描く。描き直すたびに増えないよう、前の時計は止める
   function paintAll(root) { const all = [...root.querySelectorAll('canvas[data-mon],canvas[data-hero]')]; all.forEach(c => paintOne(c)); clearTimeout(clock); if (still) return;
     const tick = () => { const live = document.querySelectorAll(['.intro', '.banner', '.duel', '.top'].map(q => `${q} canvas[data-mon],${q} canvas[data-hero]`).join()); if (!live.length) return; if (!document.hidden) live.forEach((c, i) => seen(c) && paintOne(c, performance.now() / 1000 + i * .35)); clock = setTimeout(tick, 50); }; tick(); }
-  Object.assign(SJ, { INKS, WALL, TONES, tone, wall, sky, wires, palette, page, MON, monster, hero, paintAll, INK });
+  Object.assign(SJ, { fine, pacer, INKS, WALL, TONES, tone, wall, sky, wires, palette, page, MON, monster, hero, paintAll, INK });
 })();

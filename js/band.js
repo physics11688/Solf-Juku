@@ -30,10 +30,10 @@ globalThis.SJ = globalThis.SJ || {};
     return o;
   }
   // ---------- 音作り
-  const bank = new Map(), LOW = ['bass', 'keys', 'pad', 'tom']; // 高い音を含まない楽器は、半分の細かさで作って時間を節約
-  function samples(ctx) {
-    const full = ctx.sampleRate; if (bank.has(full)) return bank.get(full); let sr = full; const rate = n => sr = LOW.includes(n) ? full / 2 : full; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1, out = {};
-    const jobs = [], make = (...a) => jobs.push(() => render(...a)), render = (name, sec, ch, fill, base) => { const sr = rate(name), n = Math.ceil(sec * sr), b = ctx.createBuffer(ch, n, sr); for (let c = 0; c < ch; c++) fill(b.getChannelData(c), c, n); let pk = 0; for (let c = 0; c < ch; c++) for (const v of b.getChannelData(c)) pk = Math.max(pk, Math.abs(v)); for (let c = 0; c < ch; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] *= Math.min(1, (n - i) / (sr * .01)) / pk; } (out[name] ||= []).push({ b, base }); return out[name].at(-1); };
+  let bank = null; const LOW = ['bass', 'keys', 'pad', 'tom']; // 高い音を含まない楽器は、半分の細かさで作って時間を節約
+  function voices() {
+    const full = 48000; let sr = full; const rate = n => sr = LOW.includes(n) ? full / 2 : full; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1;
+    const jobs = [], make = (...a) => jobs.push(() => render(...a)), render = (name, sec, ch, fill, base) => { const sr = rate(name), n = Math.ceil(sec * sr), data = Array.from({ length: ch }, () => new Float32Array(n)); data.forEach((d, c) => fill(d, c, n)); let pk = 0; for (const d of data) for (const v of d) pk = Math.max(pk, Math.abs(v)); for (const d of data) { for (let i = 0; i < n; i++) d[i] *= Math.min(1, (n - i) / (sr * .01)) / pk; } return { name, base, sr, data }; };
     const hz = m => 440 * 2 ** ((m - 69) / 12), hp = fc => { let x1 = 0, y = 0; const a = Math.exp(-TAU * fc / sr); return x => { y = a * (y + x - x1); x1 = x; return y; }; };
     // 共振つきの低域フィルター（音の明るさを時間で動かす）
     const svf = () => { let l = 0, b = 0; return (x, fc, q) => { const f = 2 * Math.sin(Math.PI * Math.min(fc, sr / 7) / sr); for (let k = 0; k < 2; k++) { l += f / 2 * b; const h = x - l - q * b; b += f / 2 * h; } return l; }; };
@@ -50,16 +50,27 @@ globalThis.SJ = globalThis.SJ || {};
     for (const m of [66, 74, 82]) make('pluck', .9, 1, (d, c, n) => { const N = Math.round(full / hz(m) + .45), r = new Float32Array(N); let q = 0; for (let i = 0; i < N; i++) r[i] = q = .45 * q + .55 * rnd(); let i = 0, p = 0; for (let k = 0; k < n; k++) { const v = r[i], w = r[(i + 1) % N]; r[i] = .996 * (.55 * v + .45 * w); i = (i + 1) % N; d[k] = v - .6 * p; p = v; } }, 69 + 12 * Math.log2(full / (Math.round(full / hz(m) + .45) - .45) / 440));
     for (const m of [70, 79, 86]) make('lead', 1.6, 2, (d, c, n) => { const f = hz(m), l = svf(); let p = c * .13, q = .4; for (let i = 0; i < n; i++) { const t = i / sr, v = 1 + .0055 * Math.min(1, Math.max(0, (t - .18) * 4)) * Math.sin(TAU * 5.4 * t); p += f * v * (c ? 1.0025 : .9975) / sr; q += f * v * 1.004 / sr; d[i] = l(soft(p, f / sr) + .6 * soft(q, f / sr) + .35 * (Math.sin(TAU * p / 1) > 0 ? 1 : -1), 1300 + f + 2600 * Math.exp(-t * 7), .6) * Math.min(1, t / .008) * (.7 + .3 * Math.exp(-t * 5)); } }, m);
     for (const m of [66, 72, 78]) make('bell', 1.4, 2, (d, c, n) => { const f = hz(m); for (let i = 0; i < n; i++) { const t = i / sr, w = TAU * f * t; d[i] = Math.min(1, t / .002) * (Math.sin(w + .9 * Math.exp(-t * 9) * Math.sin(w * 2)) * Math.exp(-t * 3.6) + .32 * Math.sin(w * 4) * Math.exp(-t * 11) + .2 * Math.sin(w * 2 + c * .6) * Math.exp(-t * 5) + .1 * Math.sin(w * 9.2) * Math.exp(-t * 34)); } }, m);
-    make('room', 1.5, 2, (d, c, n) => { const l = svf(), f = hp(260); for (let i = 0; i < n; i++) { const t = i / sr; d[i] = f(l(rnd(), 5200 - 2400 * t, 1)) * Math.exp(-t * 4.2) * Math.min(1, t / .006); } });
-    const done = (async () => { let t = performance.now(); for (const j of jobs) { j(); if (performance.now() - t > 12) { await new Promise(ok => setTimeout(ok)); t = performance.now(); } } return out; })(); bank.set(full, done); return done;
+    make('room', .9, 2, (d, c, n) => { const l = svf(), f = hp(260); for (let i = 0; i < n; i++) { const t = i / sr; d[i] = f(l(rnd(), 5200 - 2400 * t, 1)) * Math.exp(-t * 5) * Math.min(1, t / .006); } });
+    return jobs;
   }
+  // 音作りは別のスレッドに任せ、画面を止めない。使えないブラウザーでは、画面に譲りながら少しずつ作る
+  if (typeof document === 'undefined' && typeof postMessage === 'function' && typeof importScripts === 'function') { for (const j of voices()) { const v = j(); postMessage(v, v.data.map(d => d.buffer)); } postMessage(null); close(); return; }
+  function samples() {
+    return bank ||= (async () => {
+      let list = []; try { await new Promise((ok, no) => { const w = new Worker('js/band.js'), late = setTimeout(() => { w.terminate(); no(Error('遅い')); }, 15000); w.onerror = x => { clearTimeout(late); no(x); }; w.onmessage = x => x.data ? list.push(x.data) : (clearTimeout(late), ok()); }); }
+      catch { list = []; for (const j of voices()) { list.push(j()); await new Promise(ok => setTimeout(ok)); } }
+      const out = {}; for (const { name, base, sr, data } of list) { const b = new AudioBuffer({ numberOfChannels: data.length, length: data[0].length, sampleRate: sr }); data.forEach((d, c) => b.copyToChannel(d, c)); (out[name] ||= []).push({ b, base }); } return out;
+    })();
+  }
+  // 残響の型は、出口と同じ細かさの入れ物に移しかえる必要がある
+  const fit = (ctx, b) => { if (b.sampleRate === ctx.sampleRate) return b; const q = ctx.createBuffer(b.numberOfChannels, b.length, ctx.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) q.copyToChannel(b.getChannelData(c), c); return q; };
   // [音量, 左右, 残響へ送る量, エコーへ送る量, キックで下げるか]
   const MIX = { kick: [1, 0, 0, 0], snare: [.85, 0, .16, 0], clap: [.62, 0, .24, 0], hat: [.62, .22, .02, 0], open: [.6, .22, .06, 0], crash: [.5, -.1, .15, 0], rim: [.3, -.15, .2, 0], tom: [.55, -.15, .12, 0], bass: [.38, 0, 0, 0, 1], keys: [.25, 0, .2, 0, 1], pad: [.27, 0, .25, 0, 1], pluck: [.85, -.45, .18, .3, 1], lead: [.5, .12, .22, .28, 1], bell: [.75, 0, .3, .14] };
   class Band {
     // keep(node, done)：途中で止められるよう、鳴っている音を預ける先
     constructor(ctx, dest, set, { a4 = 442, keep = () => {}, gone = () => {} } = {}) {
       const g = v => { const x = ctx.createGain(); x.gain.value = v; return x; }; Object.assign(this, { ctx, a4, keep, gone, set, out: g(.27), pump: g(1), wet: g(1), echo: g(1) });
-      const room = ctx.createConvolver(), back = g(.34), tone = ctx.createBiquadFilter(), ret = g(.5); this.delay = ctx.createDelay(1.5); tone.type = 'lowpass'; tone.frequency.value = 3200; room.normalize = true; room.buffer = this.set.room[0].b;
+      const room = ctx.createConvolver(), back = g(.34), tone = ctx.createBiquadFilter(), ret = g(.5); this.delay = ctx.createDelay(1.5); tone.type = 'lowpass'; tone.frequency.value = 3200; room.normalize = true; room.buffer = fit(ctx, set.room[0].b);
       this.pump.connect(this.out); this.wet.connect(room); room.connect(ret); ret.connect(this.out); this.echo.connect(this.delay); this.delay.connect(tone); tone.connect(back); back.connect(this.delay); tone.connect(this.out); tone.connect(this.wet); this.out.connect(dest);
       // 楽器ごとの通り道（左右の位置と、残響・エコーへの分岐）は1度だけ作る
       this.ways = {}; for (const [k, [v, pan, w, e, duck]] of Object.entries(MIX)) { const i = g(v), p = ctx.createStereoPanner(); p.pan.value = pan; i.connect(p); p.connect(duck ? this.pump : this.out); if (w) { const s = g(w); p.connect(s); s.connect(this.wet); } if (e) { const s = g(e); p.connect(s); s.connect(this.echo); } this.ways[k] = i; }

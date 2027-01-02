@@ -83,3 +83,9 @@ test('ビートの伴奏：問題の音は必ず和音に入り、鳴る音は�
 test('通し演奏：0.2秒の歌い遅れは減点せず、違う音と無音は通さない',()=>{const rows=[60,62,64,65].map((c,i)=>({type:'note',concert:c,t0:i*.3,t1:i*.3+.3})),sing=(d,off=0)=>Array.from({length:90},(_,i)=>{const t=i/50,r=rows.find(x=>t-d>=x.t0&&t-d<x.t1);return {t,midi:r?r.concert+off:null}}),ids=(f,late)=>S.scorePerformance(rows,f,{late}).map(x=>x.grade.id);
  for(const d of [0,.1,.2])assert.deepEqual(ids(sing(d),S.LATE),['hana','hana','hana','hana'],'遅れ'+d);assert.notDeepEqual(ids(sing(.2),0),['hana','hana','hana','hana']);
  assert.deepEqual(ids(sing(0,1),S.LATE).filter(x=>x!=='miss'),[]);assert.deepEqual(ids(sing(0).map(f=>({...f,midi:null})),S.LATE),['miss','miss','miss','miss'])});
+
+test('描画の間引き：120Hzは約60回、遅い端末だけ細かさを下げ、効かなければ戻す',()=>{const fs=require('fs'),vm=require('vm'),src=fs.readFileSync(__dirname+'/../js/sprites.js','utf8');
+ const mk=()=>{const g={devicePixelRatio:3};g.globalThis=g;g.SJ={};vm.createContext(g);vm.runInContext(src,g);return g.SJ};
+ const go=(S,ms,sec)=>{let n=0,t=0,c=0;const turn=S.pacer(()=>c++);while(t<sec*1000){if(turn(t))n++;t+=ms(S)}return[n/sec,c]};
+ let S=mk(),r=go(S,()=>1000/120,10);assert.ok(r[0]>55&&r[0]<62);assert.equal(S.fine(),2);S=mk();r=go(S,()=>1000/60,10);assert.ok(r[0]>59);assert.equal(r[1],0);
+ S=mk();go(S,S=>15*S.fine(),20);assert.ok(S.fine()<2&&15*S.fine()<=22.6);S=mk();r=go(S,()=>33,20);assert.equal(S.fine(),2);assert.equal(r[1],2)});

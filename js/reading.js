@@ -17,7 +17,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   const keys = ks => `<div class="opts keys">${SJ.SOLFA.map((_, h) => [SJ.letterOf(h), h]).map(([l, h]) => `<button data-l="${l}" data-v="${l}" style="--h:${h};--c:${SJ.tone(l)[0]}"><b>${SJ.solfa({ d: l, alter: ks[l] })}</b></button>`).join('')}</div>`;
 
-  SJ.readDesk = el => {
+  SJ.readDesk = el => { SJ.warmBand();
     const i = U.inst(), s = src(), tip = SJ.readTip(s, i), f = SJ.transposeKey(SJ.transposeKey(U.fifths(), -i.shift), s.shift), t0 = SJ.tonicMidiNear(f, s.base), scale = SJ.readAs({ clef: s.clef, fifths: f, items: Array.from({ length: 8 }, (_, x) => ({ type: 'note', d: SJ.degreeNote(t0, f, x).d, acc: null, dur: 1 })) }, s, i);
     el.innerHTML = `${U.drills()}<p class="lead">ほかの楽器の譜面を見て、${i.name.split('／')[0]}のドレミですぐ読む練習です。</p>
       <h3>読む譜面</h3><div class="from" role="radiogroup" aria-label="読む譜面">${sources().map(x => `<button role="radio" aria-checked="${x === s}" data-from="${x.id}"><b>${x.name}</b><small>${x.who}</small></button>`).join('')}</div>
