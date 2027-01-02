@@ -68,7 +68,7 @@ test('和音：短調・休符だけ・小節線なし・空の楽譜でも壊�
 
 test('出題：同じ高さの音が続かない',()=>{for(const f of [-5,0,5])for(const l of S.LESSONS)for(let k=0;k<40;k++){const q=S.makeQuestions(l,S.tonicMidiNear(f,60),f,10);q.forEach((n,i)=>assert.ok(!i||n.midi!==q[i-1].midi,l.title))}});
 
-test('譜面の読替え：実音が変わらず、コツの段数とも合う',()=>{const B={treble:30,bass:18};
+test('移調クイズ：実音が変わらず、コツの段数とも合う',()=>{const B={treble:30,bass:18};
  for(const i of S.INSTRUMENTS)for(const s of S.SOURCES)for(let cf=-5;cf<=1;cf++){const f=S.transposeKey(cf,s.shift),t=S.tonicMidiNear(f,s.base),q=S.readAs({clef:s.clef,fifths:f,items:[-3,0,2,8].map(x=>({type:'note',d:S.degreeNote(t,f,x).d,acc:null,dur:1}))},s,i),tip=S.readTip(s,i),src=S.withAlters(q.from),to=S.withAlters(q.to);
   src.forEach((n,k)=>{const c=S.midiOf(n.d,n.alter)-s.shift;assert.equal(S.mod(c-q.concert[k],12),0);assert.equal(S.midiOf(to[k].d,to[k].alter)-i.shift,q.concert[k]);assert.equal(q.labels[k],S.solfa(to[k]));if(q.to.fifths===f+tip.keys)assert.equal(S.mod(n.d-B[s.clef]+B[i.clef]+tip.step-to[k].d,7),0,i.id+s.id+cf)})}
  const tp=S.instrument('bb-trumpet'),b=S.SOURCES[0];assert.deepEqual(S.readAs({clef:'bass',fifths:-2,items:[20,22,24].map(d=>({type:'note',d,acc:null,dur:1}))},b,tp).labels,['ド','ミ','ソ']);assert.deepEqual(S.readTip(b,tp),{step:3,keys:2});assert.deepEqual(S.readTip(b,S.instrument('alto-sax')),{step:0,keys:3});
@@ -77,9 +77,12 @@ test('高さ：チューバの最低音域（F♯1・G1）も聴きとる',()=>{
 
 test('B♭をドと読む楽器：名前だけが変わり、譜面の音は変わらない',()=>{const names=id=>{const i=S.instrument(id);S.readInB(!!i.doB);return [-2,0,2,3,5,7,9].map(k=>S.solfa(S.spell(60+k,-2)))};
  try{for(const id of ['trombone','euphonium','tuba'])assert.deepEqual(names(id),S.SOLFA,id);for(const id of ['bassoon','double-bass','flute'])assert.equal(names(id)[0],'シ♭',id);
-  S.readInB(true);for(let m=40;m<64;m++)for(const f of [-5,-2,0,3]){const n=S.spell(m,f),x=S.solfa(n),l=S.SOLFA.findIndex(q=>x.startsWith(q)&&/^[♭♯𝄪𝄫]?$/u.test(x.slice(q.length)));assert.equal(S.mod(S.NAT[l]+({'♭':-1,'♯':1,'𝄪':2,'𝄫':-2}[x.slice(S.SOLFA[l].length)]||0),12),S.mod(m+2,12),x)}
+  S.readInB(true);for(let m=40;m<64;m++)for(const f of [-5,-2,0,3]){const n=S.spell(m,f),x=S.solfa(n),l=S.SOLFA.findIndex(q=>x.startsWith(q)&&/^[♭♯♮𝄪𝄫]?$/u.test(x.slice(q.length)));assert.equal(S.mod(S.NAT[l]+({'♭':-1,'♯':1,'♮':1,'𝄪':2,'𝄫':-2}[x.slice(S.SOLFA[l].length)]||0),12),S.mod(m+2,12),x)}
+  for(const [m,w] of [[59,'ド♮'],[58,'ド'],[52,'ファ♮'],[51,'ファ'],[54,'ソ♯'],[56,'シ♭'],[61,'レ♯']])assert.equal(S.solfa(S.spell(m,[54,61].includes(m)?1:-3)),w);const H=S.germanFor(S.instrument('trombone')).find(n=>n.name==='B');assert.equal(S.solfa(H),'ド♮');
+  {const g=(n,k=S.askKey())=>(S.drawQuestion(n,'bass',k,343,{H:128,s:8}).inner.match(/<path|<use/g)||[]).length,b=S.spell(58,-1),h=S.spell(59,-1);assert.equal(S.askKey(),-2);assert.equal(g(h)-g(b),1,'♮だけが増える');S.readInB(false);assert.equal(S.askKey(),0);S.readInB(true)}
   assert.equal(S.letterOf(0),6);const tp=S.SOURCES.find(s=>s.id==='bb');assert.deepEqual(S.readAs({clef:'treble',fifths:0,items:[28,30,32].map(d=>({type:'note',d,acc:null,dur:1}))},tp,S.instrument('trombone')).labels,['ド','ミ','ソ'])}finally{S.readInB(false)}});
 
+test('ビートの伴奏：答えの音とも、和音の中どうしでも、半音でぶつからない',()=>{require('../js/band.js');const G=S.band;for(let home=0;home<12;home++){let c=G.chordFor(home,home);for(let k=0;k<240;k++){const pc=k%12;c=G.chordFor(pc,home,c,G.ROADS[(k>>2)%4][k%4]);assert.ok(!c.notes.some(x=>G.rub(x,pc)));assert.ok(!G.rub(c.root,pc));assert.ok(!c.notes.some(x=>c.notes.some(y=>G.rub(x,y))))}}});
 test('ビートの伴奏：問題の音は必ず和音に入り、鳴る音はすべてその和音の音',()=>{require('../js/band.js');const G=S.band;for(let pc=0;pc<12;pc++)for(let home=0;home<12;home++){let c=null;for(let k=0;k<8;k++){c=G.chordFor(pc,home,c,G.ROADS[k%4][k%4]);assert.ok(c.tones.includes(pc));assert.ok(c.notes.every(m=>c.tones.includes(m%12)));assert.ok([...c.notes,c.root].some(m=>m%12===pc));assert.equal(c.bass%12,c.root);
  for(const seats of [0,1,2,3,4,5])for(let n=0;n<16;n++)for(const [what,v,m,len] of G.part(n,seats,c,k,k)){assert.ok(v>0&&v<=1);if(['bass','keys','pad','pluck','lead'].includes(what)){assert.ok(len>0);assert.ok(what==='bass'?[0,7,12].includes(m-c.bass):c.tones.includes(m%12));assert.ok(m>=33&&m<=98,what+m)}else assert.ok(m===undefined||what==='tom')}}}
  const n=s=>Array.from({length:16},(_,i)=>G.part(i,s,G.chordFor(0,0)).length).reduce((a,b)=>a+b);for(let s=1;s<=5;s++)assert.ok(n(s)>n(s-1))});

@@ -1,4 +1,4 @@
-// 譜面の読替え：ほかの楽器の譜面（ヘ音記号の実音譜など）を見て、自分の楽器のドレミで読む練習。
+// 移調クイズ：ほかの楽器の譜面（ヘ音記号の実音譜など）を見て、自分の楽器のドレミで読む練習。
 // ここだけは、出題の譜面が自分の移調譜ではない。答え合わせのときに、自分の移調譜を並べて見せる。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
@@ -49,11 +49,11 @@ globalThis.SJ = globalThis.SJ || {};
       await U.settle(r, { grade, label: q.labels.join(' ') }); await U.sleep(grade.points >= 800 ? (len > 1 ? 1700 : 1100) : 3000, r);
     }
     const mean = secs.length ? secs.reduce((a, b) => a + b, 0) / secs.length : null, good = r.log.filter(x => x.grade.points).length >= total * .8, st = U.st; let fresh = false; st.reads ||= {}; if (good && mean !== null && !(st.reads[k0] <= mean)) { fresh = true; st.reads[k0] = mean; } A.micOff();
-    U.result(r, { mon, win: r.heat >= .5, total, key: k0, title: `譜面の読替え　${s.name}・${title}`, retry: () => go(lv), note: `${mean === null ? '' : `平均は1音${mean.toFixed(1)}秒${fresh ? '（最速を更新）' : ''}。`}PERFECTは1音${voice ? 2 : 2.5}秒以内、GREATは${voice ? 4 : 5}秒以内です。` });
+    U.result(r, { mon, win: r.heat >= .5, total, key: k0, title: `移調クイズ　${s.name}・${title}`, retry: () => go(lv), note: `${mean === null ? '' : `平均は1音${mean.toFixed(1)}秒${fresh ? '（最速を更新）' : ''}。`}PERFECTは1音${voice ? 2 : 2.5}秒以内、GREATは${voice ? 4 : 5}秒以内です。` });
   });
   // 伴奏に乗って読む（1音ずつ・4音続けて）
   const beat = lv => { const s = src(), i = U.inst(); let prev = ''; const home = SJ.mod(SJ.tonicMidiNear(U.fifths(), 60) - i.shift, 12);
-    SJ.groove.play(U)({ mon: 6, key: key(lv), title: `譜面の読替え　${s.name}・${LEVELS[lv][0]}`, home, retry: () => beat(lv), ask: () => {
+    SJ.groove.play(U)({ mon: 6, key: key(lv), title: `移調クイズ　${s.name}・${LEVELS[lv][0]}`, home, retry: () => beat(lv), ask: () => {
       let q; do q = make(LEVELS[lv][3], s); while (q.labels.join() === prev); prev = q.labels.join(); const ks = SJ.keyAlters(q.to.fifths), marks = { 0: 'target' }, draw = () => sheet(q.from, { marks, labels: q.labels });
       return { rights: q.to.items.map(n => String(SJ.mod(n.d, 7))), pcs: q.concert, label: q.labels.join(' '), say: lv > 1 ? '左から順に、自分の楽譜では？' : '自分の楽譜では、どの音？', tell: q.labels.join('・'), board: `<div class="board read"><div id="from">${draw()}</div><div id="stamp"></div></div>`, ops: keys(ks),
         at2: n => { marks[n - 1] = 'hana'; if (n < q.labels.length) marks[n] = 'target'; $('#from').innerHTML = draw(); }, reveal: won => { if (!won) $('#from').innerHTML = sheet(q.from, { marks, names: true, labels: q.labels }); } }; } }); };

@@ -1,11 +1,12 @@
 // ビートに乗って答える：伴奏を止めずに出題する。正解で奏者が1羽ずつ加わり、間違えると1羽減る。
-// 伴奏はその場で組み立てる。問題の音が必ず和音に入るように和音を選ぶので、正しく答えた音は曲に溶けこむ。
+// 伴奏はその場で組み立てる。問題の音が必ず和音に入り、半音でぶつからないように和音を選ぶので、正しく答えた音は曲に溶けこむ。
+// 間違いの合図は、調とぶつからないよう音の高さのない打楽器で鳴らす。
 globalThis.SJ = globalThis.SJ || {};
 (() => {
   const mod = (a, n) => ((a % n) + n) % n;
   const SEATS = ['ドラム', 'ベース', '和音', 'アルペジオ', 'メロディー'], TOTAL = 16, TEMPO = [96, 102, 108, 116];
   // 和音と編曲、音色は js/band.js
-  const { chordFor, part, ROADS } = SJ.band;
+  const { chordFor, part, ROADS, rub } = SJ.band;
   const near = pc => 65 + mod(pc - 65, 12); // 答えた音を鳴らす高さ
 
   // src = { mon, key, title, home 主音の音名(0〜11), retry, ask(k)→{ rights, pcs, board, ops, say, tell, label, reveal(n), at?(n) } }
@@ -20,10 +21,10 @@ globalThis.SJ = globalThis.SJ || {};
     const seats = [...document.querySelectorAll('.seat')].slice(1), heat = $('#heat'), bandEl = $('#band');
     const join = t => { $('#join').innerHTML = `<b>${t}</b>`; }, sit = () => { const n = Math.floor(band); r.groove.seats = n; most = Math.max(most, n); seats.forEach((x, k) => x.classList.toggle('on', k < n)); }; sit();
     // ---- 伴奏：少し先まで予約し続ける。問題は、用意ができたあとの最初の小節の頭に割り当てる
-    let step = 0, at = A.ctx.currentTime + .15, beat = 60 / TEMPO[0], chord = chordFor(src.home, src.home), road = ROADS[0], hook = 0, next = null, cur = null, count = true, ended = false; const beats = [], bar = () => Math.max(0, r.groove.bars - 1);
+    let step = 0, at = A.ctx.currentTime + .15, beat = 60 / TEMPO[0], chord = chordFor(src.home, src.home), road = ROADS[0], hook = 0, next = null, cur = null, count = true, ended = false; const beats = [], past = [], bar = () => Math.max(0, r.groove.bars - 1);
     const fill = () => { while (!ended && at < A.ctx.currentTime + .16) { if (at < A.ctx.currentTime - .02) at = A.ctx.currentTime + .02;
       if (step === 0) { if (!count && next && at >= next.after) { cur = next; next = null; beat = 60 / TEMPO[Math.min(3, cur.k >> 2)]; cur.at = at; cur.beat = beat; cur.bar = 0; } else if (cur) cur.bar++;
-        const q = cur && cur.at !== undefined ? cur : null; chord = chordFor(q ? mod(q.pcs[Math.min(q.pos, q.pcs.length - 1)], 12) : src.home, src.home, chord, road[bar() % 4]); if (!count) r.groove.bars++; if (bar() % 4 === 0) { road = ROADS[(bar() >> 2) % 4]; hook = bar() >> 2; if (!count && Math.floor(band) > 1) B.hit('crash', at, .8); } B.tempo(beat, at); }
+        const q = cur && cur.at !== undefined ? cur : null; chord = chordFor(q ? mod(q.pcs[Math.min(q.pos, q.pcs.length - 1)], 12) : src.home, src.home, chord, road[bar() % 4], Math.random, q ? q.pcs.slice(q.pos + 1) : []); past.push({ at, chord }); if (past.length > 6) past.shift(); if (!count) r.groove.bars++; if (bar() % 4 === 0) { road = ROADS[(bar() >> 2) % 4]; hook = bar() >> 2; if (!count && Math.floor(band) > 1) B.hit('crash', at, .8); } B.tempo(beat, at); }
       if (step % 4 === 0) { beats.push(at); if (beats.length > 40) beats.shift(); }
       // 裏の16分はほんの少し遅らせて、はねた感じを出す
       if (count) { if (step % 4 === 0) A.click(at, step === 0); } else B.play(part(step, Math.floor(band), chord, bar(), hook), at + (step % 2 ? beat * .03 : 0), beat / 4);
@@ -41,10 +42,12 @@ globalThis.SJ = globalThis.SJ || {};
         r.answer = q.rights[0]; const last = q.at + span * q.beat; let grade = null, when = 0;
         while (!grade) { const now = A.heard(); draw(now);
           for (const [b, t] of taps.splice(0)) { const want = q.rights[q.pos], ok = b.dataset.v === want; when = t;
-            if (ok) { const off = Math.min(...[...beats, beats.at(-1) + q.beat].map(x => Math.abs(x - t))); if (off <= .2) on++; hits.push(t); const m = near(q.pcs[q.pos]), c = A.ctx.currentTime + .005; B.hit('bell', c, 1, m); btns.forEach(x => { x.classList.remove('ng'); x.disabled = false; }); q.pos++; q.at2?.(q.pos);
+            if (ok) { const off = Math.min(...[...beats, beats.at(-1) + q.beat].map(x => Math.abs(x - t))); if (off <= .2) on++; hits.push(t); const m = near(q.pcs[q.pos]), c = A.ctx.currentTime + .005, now = past.findLast(x => x.at <= c) || past[0];
+                // 余韻は、次に和音が替わるところで止める。続けて答えた音が今の和音と半音でぶつかるときは短く
+                let turn = past.find(x => x.at > c)?.at ?? q.at + (Math.floor((c - q.at) / (4 * q.beat)) + 1) * 4 * q.beat; if (turn - c < .05) turn = c + .05; const clash = now.chord.notes.some(x => rub(x, m)); B.hit('bell', c, clash ? .5 : 1, m, Math.min(1.4, clash ? .16 : turn - c)); btns.forEach(x => { x.classList.remove('ng'); x.disabled = false; }); q.pos++; q.at2?.(q.pos);
               if (q.pos === q.rights.length) { b.classList.add('ok'); const bar1 = t < q.at + (bars - 1) * 4 * q.beat, all = on === q.rights.length; grade = wrong ? SJ.GRADES[2] : all && bar1 ? SJ.GRADES[0] : all || bar1 ? SJ.GRADES[1] : SJ.GRADES[2];
-                chord.notes.forEach((x, j) => B.hit('bell', c + (j + 1) * q.beat / 4, .3, x + 24)); break; } r.answer = q.rights[q.pos]; }
-            else { wrong++; b.classList.add('ng'); A.tone(43, A.ctx.currentTime + .005, .12, .2); if (wrong >= (q.rights.length > 1 ? 2 : 1)) { grade = SJ.MISS; break; } b.disabled = true; $('#say').textContent = 'もう一度'; } }
+                now.chord.notes.forEach((x, j) => { const t = c + (j + 1) * q.beat / 4; if (t < turn - .1) B.hit('bell', t, .3, x + 24, turn - t); }); break; } r.answer = q.rights[q.pos]; }
+            else { wrong++; b.classList.add('ng'); { const c = A.ctx.currentTime + .005; B.hit('rim', c, 1.6); B.hit('rim', c + .09, 1.1); } if (wrong >= (q.rights.length > 1 ? 2 : 1)) { grade = SJ.MISS; break; } b.disabled = true; $('#say').textContent = 'もう一度'; } }
           if (!grade && now > last - .05) { grade = SJ.MISS; when = now; q.late = true; } if (!grade) await frame(r); }
         // ---- 結果：伴奏は続いたまま。正解なら次の小節、間違いは正解を見る時間をとる
         r.answer = null; const won = grade.points > 0, was = Math.floor(band); band = Math.max(0, Math.min(5.9, band + (won ? .5 : -1))); sit(); const is = Math.floor(band);
@@ -59,9 +62,9 @@ globalThis.SJ = globalThis.SJ || {};
   });
   const frame = r => new Promise((ok, no) => { let t = 0; const go = () => { clearTimeout(t); cancelAnimationFrame(f); r.dead ? no(SJ.ui.STOP) : ok(); }, f = requestAnimationFrame(go); t = setTimeout(go, 200); });
 
-  // 移調クイズ・ドイツ音名クイズを、ビートの出題にする
+  // 実音クイズ・ドイツ音名クイズを、ビートの出題にする
   const quiz = (key, title, mon) => { const U = SJ.ui; let make = null; const go = () => play(U)({ mon, key, title, home: mod(SJ.tonicMidiNear(U.fifths(), 60) - U.inst().shift, 12), retry: () => { make = null; go(); }, ask: k => { if (!make || (key === 'german' && k % 10 === 0)) make = U.makers[key](U.inst());
-    const q = make(key === 'german' ? k % 10 : k), width = Math.min(720, $w() - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, also: q.also, ...(innerHeight <= 760 ? { H: 128, s: 8 } : { H: 172, s: 11 }) }), B = draw(q.hide);
+    const q = make(key === 'german' ? k % 10 : k), width = Math.min(720, $w() - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, SJ.askKey(), width, { hide, also: q.also, ...(innerHeight <= 760 ? { H: 142, s: 8 } : { H: 172, s: 11 }) }), B = draw(q.hide);
     return { rights: [q.right], pcs: [q.concert], label: q.label, say: q.ask, tell: q.tell, board: `<div class="board small ask"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>`,
       ops: `<div class="opts four">${U.shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b>${SJ.concertRead(v) ? `<small>${SJ.concertRead(v)}</small>` : ''}</button>`).join('')}</div>`, reveal: () => { U.$('#q').innerHTML = draw(false).inner; } }; } }); go(); };
   const $w = () => SJ.ui.$('#app').clientWidth;

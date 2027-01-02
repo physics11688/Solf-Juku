@@ -64,7 +64,9 @@ globalThis.SJ = globalThis.SJ || {};
   // ドレミの読み。B♭＝ドで読む人には、譜面の音を長2度上の名前で呼ぶ（譜面と鳴る音は変わらない）。
   const reader = { steps: 0, semis: 0 };
   const readInB = on => Object.assign(reader, on ? { steps: 1, semis: 2 } : { steps: 0, semis: 0 });
-  const solfa = n => { const d = n.d + reader.steps; return SOLFA[mod(d, 7)] + mark(midiOf(n.d, n.alter) + reader.semis - midiOf(d)); };
+  // このとき B♭・E♭ が何も付かない「ド」「ファ」なので、♮の付いた B・E（H・E）は「ド♮」「ファ♮」と呼ぶ（ド♯とは言わない）。
+  const askKey = () => reader.steps ? -2 : 0; // クイズの譜面の調号。B♭をドと読む楽器は、ド（B♭）の長音階の♭2つ
+  const solfa = n => { const d = n.d + reader.steps, a = midiOf(n.d, n.alter) + reader.semis - midiOf(d); return SOLFA[mod(d, 7)] + (reader.steps && a > 0 && [0, 3].includes(mod(d, 7)) ? n.alter ? mark(n.alter) : '♮' : mark(a)); };
   // ドレミの l 番目（0 = ド）にあたる、譜面の音名（0 = C）
   const letterOf = l => mod(l - reader.steps, 7);
   // 実音は合奏で使う言い方（英語音名）で示す。
@@ -136,7 +138,7 @@ globalThis.SJ = globalThis.SJ || {};
     }).filter(r => r && r.type !== 'bar' && r.type !== 'key');
   }
 
-  // ---------- 譜面の読替え。ほかの楽器の譜面の種類
+  // ---------- 移調クイズ。ほかの楽器の譜面の種類
   const SOURCES = [
     { id: 'bass', name: 'ヘ音記号の実音譜', who: 'トロンボーン・ユーフォニアム・チューバ', shift: 0, steps: 0, clef: 'bass', base: 48 },
     { id: 'treble', name: 'ト音記号の実音譜', who: 'フルート・オーボエ', shift: 0, steps: 0, clef: 'treble', base: 67 },
@@ -197,6 +199,6 @@ globalThis.SJ = globalThis.SJ || {};
     return out;
   }
 
-  Object.assign(SJ, { NAT, SOLFA, reader, readInB, letterOf, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
+  Object.assign(SJ, { NAT, SOLFA, reader, readInB, letterOf, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, askKey, english,
     concertName, concertRead, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark, SOURCES, readAs, readTip });
 })();

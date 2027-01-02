@@ -5,15 +5,19 @@ globalThis.SJ = globalThis.SJ || {};
   const mod = (a, n) => ((a % n) + n) % n, TAU = Math.PI * 2, SCALE = [0, 2, 4, 5, 7, 9, 11];
   // ---------- 和音。home＝主音の音名（0〜11）、want＝進行の上で来てほしい根音（主音からの半音）
   const KINDS = [[0, 4, 7, 11, 2], [0, 3, 7, 10, 2], [0, 4, 7, 10, 2]], ROADS = [[5, 7, 4, 9], [9, 5, 7, 0], [2, 7, 0, 9], [5, 7, 4, 9]];
-  function chordFor(pc, home, prev = null, want = null, rng = Math.random) {
+  // 答えの音 pc とも、和音の中どうしでも、半音でぶつからない和音を選ぶ。later は、このあと続けて答える音
+  const rub = (a, b) => { const d = mod(a - b, 12); return d === 1 || d === 11; }, MOVE = [1, .3, -.2, .1, .1, -.6, .8, 0, .1, -.3, .3, .3]; // 前の根音からの進み方：4度上・2度上・3度下を好む
+  function chordFor(pc, home, prev = null, want = null, rng = Math.random, later = []) {
     let best = null; const inKey = x => SCALE.includes(mod(x - home, 12));
     for (let root = 0; root < 12; root++) for (const k of KINDS) { const at = k.map(x => mod(root + x, 12)), i = at.indexOf(pc); if (i < 0) continue;
-      const t = at.filter((x, j) => j < 3 || x === pc || inKey(x)), out = t.filter(x => !inKey(x)).length + (inKey(root) ? 0 : .6);
-      const c = out * 2 + (want !== null && mod(root - home, 12) !== want ? 1.3 : 0) + (prev && prev.root === root ? 1 : 0) + [0, 0, 0, .15, .5][i] + rng() * .5; if (!best || c < best.c) best = { c, root, tones: t, third: k[1] }; }
-    // 根音はベースに任せ、上の音は前の和音からいちばん動きの少ない並びにする
-    const set = best.tones.length > 3 ? best.tones.filter(x => x !== best.root) : best.tones, from = prev?.notes || [57, 60, 64, 67]; let pick = null;
-    for (let lo = 54; lo <= 64; lo++) { if (!set.includes(lo % 12)) continue; const v = [lo]; while (v.length < set.length) { let m = v.at(-1) + 1; while (!set.includes(m % 12)) m++; v.push(m); } const d = v.reduce((a, m, j) => a + Math.abs(m - (from[j] ?? from.at(-1))), 0); if (!pick || d < pick.d) pick = { d, v }; }
-    return { root: best.root, third: best.third, tones: best.tones, notes: pick.v, bass: 33 + mod(best.root - 33, 12) };
+      const t = at.slice(0, 3); if (t.some(x => rub(x, pc))) continue; for (const x of at.slice(3)) if (x === pc || inKey(x) && !rub(x, pc) && !t.slice(1).some(y => rub(x, y))) t.push(x); if (!t.includes(pc) || t.slice(1).some(x => t.slice(1).some(y => rub(x, y)))) continue;
+      const out = t.filter(x => !inKey(x)).length + (inKey(root) ? 0 : .6);
+      const c = out * 2 + (want !== null && mod(root - home, 12) !== want ? 1.3 : 0) + (prev ? MOVE[mod(root - prev.root, 12)] : 0) + [0, 0, 0, .3, .6][i] + later.filter(x => t.some(y => rub(x, y))).length * .8 + rng() * .5; if (!best || c < best.c) best = { c, root, tones: t, third: k[1] }; }
+    // 根音はベースに任せ、上の音は前の和音からいちばん動きの少ない並びにする。ベースとの平行5度・8度は避ける
+    const set = best.tones.length > 3 ? best.tones.filter(x => x !== best.root) : best.tones, from = prev?.notes || [57, 60, 64, 67], bass = 33 + mod(best.root - 33, 12); let pick = null;
+    for (let lo = 53; lo <= 65; lo++) { if (!set.includes(lo % 12)) continue; const v = [lo]; while (v.length < set.length) { let m = v.at(-1) + 1; while (!set.includes(m % 12)) m++; v.push(m); }
+      const d = v.reduce((a, m, j) => a + Math.abs(m - (from[j] ?? from.at(-1))) + (prev && from[j] !== undefined && m !== from[j] && bass !== prev.bass && [0, 7].includes(mod(m - bass, 12)) && mod(m - bass, 12) === mod(from[j] - prev.bass, 12) ? 7 : 0), 0); if (!pick || d < pick.d) pick = { d, v }; }
+    return { root: best.root, third: best.third, tones: best.tones, notes: pick.v, bass };
   }
   // ---------- 編曲。1小節を16に分けた n 番目で鳴らす音を返す：[楽器, 音量, 高さ, 長さ（16分いくつ分）]
   const KICK = ['x..x..x...x.....', 'x..x..x...x..x..'], GHOST = { 7: .16, 9: .2, 15: .14 };
@@ -65,7 +69,7 @@ globalThis.SJ = globalThis.SJ || {};
   // 残響の型は、出口と同じ細かさの入れ物に移しかえる必要がある
   const fit = (ctx, b) => { if (b.sampleRate === ctx.sampleRate) return b; const q = ctx.createBuffer(b.numberOfChannels, b.length, ctx.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) q.copyToChannel(b.getChannelData(c), c); return q; };
   // [音量, 左右, 残響へ送る量, エコーへ送る量, キックで下げるか]
-  const MIX = { kick: [1, 0, 0, 0], snare: [.85, 0, .16, 0], clap: [.62, 0, .24, 0], hat: [.62, .22, .02, 0], open: [.6, .22, .06, 0], crash: [.5, -.1, .15, 0], rim: [.3, -.15, .2, 0], tom: [.55, -.15, .12, 0], bass: [.38, 0, 0, 0, 1], keys: [.25, 0, .2, 0, 1], pad: [.27, 0, .25, 0, 1], pluck: [.85, -.45, .18, .3, 1], lead: [.5, .12, .22, .28, 1], bell: [.75, 0, .3, .14] };
+  const MIX = { kick: [1, 0, 0, 0], snare: [.85, 0, .16, 0], clap: [.62, 0, .24, 0], hat: [.62, .22, .02, 0], open: [.6, .22, .06, 0], crash: [.5, -.1, .15, 0], rim: [.3, -.15, .2, 0], tom: [.55, -.15, .12, 0], bass: [.38, 0, 0, 0, 1], keys: [.25, 0, .2, 0, 1], pad: [.27, 0, .25, 0, 1], pluck: [.85, -.45, .18, .14, 1], lead: [.5, .12, .22, .14, 1], bell: [.75, 0, .22, 0] };
   class Band {
     // keep(node, done)：途中で止められるよう、鳴っている音を預ける先
     constructor(ctx, dest, set, { a4 = 442, keep = () => {}, gone = () => {} } = {}) {
@@ -78,11 +82,11 @@ globalThis.SJ = globalThis.SJ || {};
     tempo(beat, t) { this.delay.delayTime.setValueAtTime(beat * .75, t); }
     hit(name, t, vol = 1, midi = null, len = null) {
       const list = this.set[name], s = midi === null ? list[0] : list.reduce((a, b) => Math.abs(b.base - midi) < Math.abs(a.base - midi) ? b : a), o = this.ctx.createBufferSource(), g = this.ctx.createGain(); o.buffer = s.b; if (midi !== null) o.playbackRate.value = 2 ** ((midi - s.base) / 12) * this.a4 / 440;
-      const end = t + (len === null ? s.b.duration / o.playbackRate.value : len); g.gain.setValueAtTime(vol, t); if (len !== null) g.gain.setTargetAtTime(0, end, name === 'pad' ? .09 : .03); o.connect(g); g.connect(this.ways[name]); o.start(t); o.stop(end + (len === null ? 0 : .35)); this.keep(o, g);
+      const end = t + (len === null ? s.b.duration / o.playbackRate.value : len); g.gain.setValueAtTime(vol, t); if (len !== null) g.gain.setTargetAtTime(0, end, name === 'pad' ? .09 : name === 'bell' ? .06 : .03); o.connect(g); g.connect(this.ways[name]); o.start(t); o.stop(end + (len === null ? 0 : .35)); this.keep(o, g);
       if (name === 'kick') { const p = this.pump.gain; p.setTargetAtTime(.55, t, .004); p.setTargetAtTime(1, t + .035, .075); }
     }
     play(list, t, six) { for (const [k, v, m, len] of list) this.hit(k, t, v, m ?? null, len ? len * six * .94 : null); }
     off(sec = .05) { const t = this.ctx.currentTime; this.out.gain.setTargetAtTime(0, t, sec / 3); setTimeout(() => { this.out.disconnect(); this.gone(); }, sec * 1000 + 200); }
   }
-  SJ.band = { Band, chordFor, part, ROADS, HOOKS, samples };
+  SJ.band = { Band, rub, chordFor, part, ROADS, HOOKS, samples };
 })();

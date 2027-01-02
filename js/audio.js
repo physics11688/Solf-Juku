@@ -57,9 +57,9 @@ globalThis.SJ = globalThis.SJ || {};
       if (kind === 'kick') { o = ctx.createOscillator(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(48, t + len); o.connect(g); } else { o = ctx.createBufferSource(); o.buffer = A.noise; const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = kind === 'hat' ? 7000 : 1800; o.connect(f); f.connect(g); }
       o.start(t); o.stop(t + len + .02); live.add(o); o.onended = () => { live.delete(o); g.disconnect(); };
     },
-    sfx(kind) { // 正解・不正解の短い合図
+    sfx(kind, pc = 0) { // 正解・不正解の短い合図。pc＝土台にする音（続けて鳴る音とぶつからないように）
       const t = ctx.currentTime + .01, seq = { hana: [84, 88, 91, 96], double: [84, 91], maru: [84], miss: [55] }[kind] || [];
-      seq.forEach((m, i) => A.tone(m, t + i * .07, .12, kind === 'miss' ? .25 : .2));
+      seq.forEach((m, i) => A.tone(m + (pc > 6 ? pc - 12 : pc), t + i * .07, .12, kind === 'miss' ? .25 : .2));
     },
     // 和音の伴奏。chords の t0/t1 は zero からの秒。track と同じく、音量の割合を変える関数を返す。
     chords(chords, zero, vol) {

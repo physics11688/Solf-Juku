@@ -27,7 +27,7 @@ globalThis.SJ = globalThis.SJ || {};
   const MODES = { echo: ['手本あり', '毎回、手本を聴いてから歌う'], tonic: ['主音だけ', '毎回、主音だけを聴いて歌う'], cold: ['手本なし', '主音が鳴るのは最初の1回だけ'] };
   const TABS = { home: ['ホーム', 'M3 11L12 3l9 8M6 9v11h12V9'], practice: ['練習', 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8'], sing: ['ライブ', 'M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z'], game: ['ゲーム', 'M7 8h10a5 5 0 0 1 0 10c-2 0-3-2-5-2s-3 2-5 2A5 5 0 0 1 7 8M8 11v4M6 13h4M16 13h.01'], score: ['楽譜', 'M9 18V5l10-2v13M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0M19 16a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0'] };
   // 練習の種類：[名前, 何をするか（1行）, マイクを使うか]
-  const DRILLS = { lesson: ['歌う練習', '楽譜の音を声に出す', true], ear: ['聴きとり', '鳴った音を当てる', false], quiz: ['移調クイズ', '実音を自分の音に直す', false], german: ['ドイツ音名クイズ', '合奏で使う音の呼び名', false], read: ['譜面の読替え', '他の楽器の譜面を読む', false] };
+  const DRILLS = { lesson: ['歌う練習', '楽譜の音を声に出す', true], ear: ['聴きとり', '鳴った音を当てる', false], quiz: ['実音クイズ', '実音を自分の音に直す', false], german: ['ドイツ音名クイズ', '合奏で使う音の呼び名', false], read: ['移調クイズ', '他の楽器の譜面を読む', false] };
   // 一覧の左に置く「出されるもの → 答えるもの」。言葉で説明するより、問題の形を見せる
   const icon = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`, SPEAKER = 'M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', NOTE = 'M9 18V5l8-2v4l-8 2M9 18a3 2.500 0 1 1-6 0 3 2.500 0 0 1 6 0';
   const sample = k => { const g = SJ.germanFor(inst()).find(n => n.read === 'エス') || SJ.germanFor(inst())[0], from = SJ.reading.sources()[0];
@@ -131,7 +131,7 @@ globalThis.SJ = globalThis.SJ || {};
   const tell = c => Math.abs(c) <= 5 ? '±5セント以内' : `${Math.round(Math.abs(c))}セント${c > 0 ? '高め' : '低め'}`;
   async function settle(r, x) {
     r.log.push(x); r.points += x.grade.points; r.combo = x.grade.points ? r.combo + 1 : 0; r.maxCombo = Math.max(r.maxCombo, r.combo); if (x.midi !== undefined && x.cents !== undefined) remember(x.midi, x.cents);
-    if (x.grade.id === 'hana') st.hana++; save(); const s = $('#stamp'); if (s) s.innerHTML = stamp(x.grade.id); if ($('#combo')) $('#combo').textContent = r.combo >= 2 ? r.combo + '連続' : ''; if (!r.quiet) A.sfx(x.grade.id); duelHit(r, x.grade);
+    if (x.grade.id === 'hana') st.hana++; save(); const s = $('#stamp'); if (s) s.innerHTML = stamp(x.grade.id); if ($('#combo')) $('#combo').textContent = r.combo >= 2 ? r.combo + '連続' : ''; if (!r.quiet) A.sfx(x.grade.id, x.pc); duelHit(r, x.grade);
   }
   // 聴音・クイズのステージ：正解するほど会場が盛り上がる
   const duel = r => `<div class="duel${r.combo >= 3 ? ' fever' : ''}" style="${SJ.wall(r.mon)}"><canvas id="dh" data-hero></canvas><div class="heat"><b>会場の盛り上がり</b><i><em id="heat" style="transform:scaleX(${r.heat})"></em></i></div><canvas id="dm" data-mon="${r.mon}" data-sing="1"></canvas></div>`;
@@ -144,7 +144,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   // ---------- 聴音
   const inKey = m => SJ.keyAlters(fifths()).some((a, l) => SJ.mod(SJ.NAT[l] + a - m, 12) === 0);
-  // クイズと読替えの進めかた：伴奏に乗って答えるか、自分のペースで答えるか
+  // クイズの進めかた：伴奏に乗って答えるか、自分のペースで答えるか
   const pace = () => `<div class="seg" role="radiogroup" aria-label="進めかた">${[['', 'ビートに乗って'], ['1', 'じっくり']].map(([v, t]) => `<button role="radio" aria-checked="${!!st.calm === !!v}" data-calm="${v}">${t}</button>`).join('')}</div><p class="sub" id="paceNote">${PACE[+!!st.calm]}</p>`;
   const PACE = ['伴奏に合わせて16問。正解すると奏者が増え、間違えると減ります。', '伴奏なしで10問。自分のペースで考えられます。'];
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -171,18 +171,18 @@ globalThis.SJ = globalThis.SJ || {};
   const quizzes = (key, title, mon, make) => { makers[key] = make; const go = guard(async () => {
     const r = begin(); await A.ready(); if (r.dead) throw STOP; r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, mon); const next = make(inst());
     for (let k = 0; k < 10; k++) {
-      const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, also: q.also, H: 185, s: 12 }), B = draw(q.hide);
+      const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, SJ.askKey(), width, { hide, also: q.also, H: 185, s: 12 }), B = draw(q.hide);
       frame(`${scoreBar(r, k, 10)}${duel(r)}<div class="board small ask"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>
         <div class="timer"><i></i></div><p id="say" class="say talk up">${q.ask}</p><div class="opts four">${shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b>${SJ.concertRead(v) ? `<small>${SJ.concertRead(v)}</small>` : ''}</button>`).join('')}</div><p class="combo" id="combo"></p>`, 'play'); SJ.paintAll(app());
       r.answer = q.right; let pick = null; const t = performance.now(); document.querySelectorAll('.opts button').forEach(b => b.onclick = () => pick ??= b);
       while (!pick) await sleep(50, r); $('.timer').classList.add('stop'); const ok = pick.dataset.v === q.right, sec = (performance.now() - t) / 1000; pick.classList.add(ok ? 'ok' : 'ng'); document.querySelector(`.opts [data-v="${q.right}"]`).classList.add('ok');
-      $('#q').innerHTML = draw(false).inner; await settle(r, { grade: ok ? sec < 5 ? SJ.GRADES[0] : sec < 10 ? SJ.GRADES[1] : SJ.GRADES[2] : SJ.MISS, label: q.label });
+      $('#q').innerHTML = draw(false).inner; await settle(r, { grade: ok ? sec < 5 ? SJ.GRADES[0] : sec < 10 ? SJ.GRADES[1] : SJ.GRADES[2] : SJ.MISS, label: q.label, pc: SJ.mod(q.concert, 12) });
       $('#say').textContent = q.tell; A.tone(q.concert + 12 * Math.round((62 - q.concert) / 12), A.ctx.currentTime + .35, .7); await sleep(ok ? 1300 : 2400, r);
     }
     result(r, { mon, win: r.heat >= .5, total: 10, key, title, retry: go, note: 'PERFECTは5秒以内、GREATは10秒以内の正解です。' });
   }); return go; };
-  const quiz = quizzes('quiz', '移調クイズ', 1, i => { const used = new Set(); return k => {
-    if (used.size > 15) used.clear(); let toConcert, m, id; do { toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = toConcert + '' + SJ.mod(m, 12); } while (used.has(id) || (k < 5 && /[♭♯]/.test(SJ.solfa(SJ.spell(m, -1))) && Math.random() < .8)); used.add(id);
+  const quiz = quizzes('quiz', '実音クイズ', 1, i => { const used = new Set(); return k => {
+    if (used.size > 15) used.clear(); let toConcert, m, id; do { toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = toConcert + '' + SJ.mod(m, 12); } while (used.has(id) || (k < 5 && /[♭♯♮]/.test(SJ.solfa(SJ.spell(m, -1))) && Math.random() < .8)); used.add(id);
     const W = x => SJ.solfa(SJ.spell(x, -1)), C = x => SJ.concertName(x), CR = x => `${C(x)}（${SJ.concertRead(C(x))}）`, name = x => toConcert ? C(x - i.shift) : W(x), right = name(m), wrong = [];
     for (const d of shuffle([i.shift, -i.shift, 1, -1, 2, -2, 5, 7, 3, -3])) { const v = name(m + d); if (v !== right && !wrong.includes(v) && wrong.length < 3) wrong.push(v); }
     const n = { ...SJ.spell(m, -1), midi: m }; return { ins: i, n, also: SJ.octave(n, i.clef), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : `${SJ.concertRead(C(m - i.shift))}（実音）`, ask: toConcert ? `自分の楽譜の「${W(m)}」。実音は？` : `「実音${CR(m - i.shift)}ください」。自分の楽譜ではどの音？`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${CR(m - i.shift)}`, concert: m - i.shift };
@@ -222,7 +222,7 @@ globalThis.SJ = globalThis.SJ || {};
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.stage) stageCard(+d.stage); else if (d.live) SJ.live.stage(SJ.LIVES[d.live - 1]); else if (d.ears) { st.ears = d.ears === '1'; save(); document.querySelectorAll('[data-ears]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#earsNote').textContent = EARS[+d.ears]; } else if (d.go === 'home') home(); else if (d.go === 'setup') setup(); else if (d.tab) home(d.tab);
     else if (d.mode) { st.mode = d.mode; save(); if (subject === 'lesson') { deskLesson(); return; } document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#modeNote').textContent = MODE_GAME[d.mode]; } else if (d.voice) { st.voice = d.voice; save(); document.querySelectorAll('[data-voice]').forEach(x => x.setAttribute('aria-checked', x === b)); }
-    else if (d.lesson) (subject === 'ear' ? ear : SJ.arcade.sing)(SJ.LESSONS[d.lesson - 1]); else if (d.calm !== undefined) { st.calm = !!d.calm; save(); document.querySelectorAll('[data-calm]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#paceNote').textContent = PACE[+st.calm]; } else if (d.quiz) st.calm ? quiz() : SJ.groove.quiz('quiz', '移調クイズ', 1); else if (d.german) st.calm ? german() : SJ.groove.quiz('german', 'ドイツ音名クイズ', 4); });
+    else if (d.lesson) (subject === 'ear' ? ear : SJ.arcade.sing)(SJ.LESSONS[d.lesson - 1]); else if (d.calm !== undefined) { st.calm = !!d.calm; save(); document.querySelectorAll('[data-calm]').forEach(x => x.setAttribute('aria-checked', x === b)); $('#paceNote').textContent = PACE[+st.calm]; } else if (d.quiz) st.calm ? quiz() : SJ.groove.quiz('quiz', '実音クイズ', 1); else if (d.german) st.calm ? german() : SJ.groove.quiz('german', 'ドイツ音名クイズ', 4); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && run) { end(); A.micOff(); if (run === null && app().classList.contains('play')) { home(); toast('画面を離れたので、練習を止めました。'); } } });
   Object.assign(SJ, { keepFresh, boot: () => { A.a4 = st.a4; SJ.look = SJ.play.look(st); SJ.page(); home(); }, ui: { $, esc, frame, home, toast, remember, weakness, MODES, begin, end, sleep, guard, STOP, save, voiceShift, hold, inst, fifths, settle, result, tell, stamp, keyName, makers, pace, earsPick, drills, duel, scoreBar, stars, starOf, shuffle, gain, get st() { return st; }, get run() { return run; } } });
 })();
