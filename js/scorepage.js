@@ -8,7 +8,7 @@ globalThis.SJ = globalThis.SJ || {};
 
   SJ.scoreDesk = el => {
     const s = U.st.scores;
-    el.innerHTML = `<p class="lead">好きな曲がそのままステージになります。自分の楽譜を撮って歌うこともできます。</p>
+    el.innerHTML = `<h2 class="title">楽譜</h2><p class="lead">曲を選ぶと、手本を聴いたり、歌って採点したりできます。</p>
       <label class="go file">楽譜の写真を読み取る<input type="file" accept="image/*" id="photo"></label><p class="sub center">印刷された、1声部の五線譜に対応。写真は端末の中だけで処理し、どこにも送りません。</p>
       ${s.length ? `<h2>読み取った楽譜</h2><ul class="songs">${s.map((x, i) => `<li><button data-mine="${i}"><b>${esc(x.title)}</b><small>${x.items.filter(n => n.type === 'note').length}音</small></button></li>`).join('')}</ul>` : ''}
       <h2>収録曲</h2><ul class="songs">${SJ.SONGS.map(x => `<li><button data-song="${x.id}"><b>${x.title}</b>${U.st.best['song-' + x.id] ? `<span class="best r${U.st.best['song-' + x.id].rank}">${U.st.best['song-' + x.id].rank}</span>` : ''}</button></li>`).join('')}</ul>`;
@@ -63,13 +63,13 @@ globalThis.SJ = globalThis.SJ || {};
   // ---------- 楽譜のページ
   function page(score, editing = false) {
     U.end(); A.micOff(); let sel = -1, marks = {}, undo = [], drawn, names = true, guide = false, r = null;
-    U.frame(`<header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div class="sheet" id="sheet"></div>
+    U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div class="sheet" id="sheet"></div>
       <div id="tools"></div><p id="say" class="say" aria-live="polite"></p>
       <button class="go" id="pFight">この曲でライブ</button><div class="row main"><button id="pPlay">手本を聴く</button><button id="pSing">歌って採点</button></div>
       <div class="card flat"><label>速さ <output id="bpm">${score.tempo}</output><input type="range" id="tempo" min="40" max="160" step="2" value="${score.tempo}"></label>
       <label class="check"><input type="checkbox" id="names" checked>階名を書く</label><label class="check"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音の伴奏をつける</label>
       <label class="check" id="guideRow" ${U.st.ears ? '' : 'hidden'}><input type="checkbox" id="guide">歌うときも手本を鳴らす</label>${U.earsPick()}
-      ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div><div class="row"><button data-go="home">戻る</button></div>`, 'scorepage');
+      ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div>`, 'scorepage');
     const width = () => Math.min(720, $('#app').clientWidth - 8);
     const draw = () => { drawn = SJ.drawScore(score, width(), { marks, selected: editing ? sel : -1, names }); $('#sheet').innerHTML = drawn.svg; if (editing) $('#sheet').querySelectorAll('.hit').forEach(h => h.onclick = () => { sel = +h.dataset.i; tools(); draw(); const n = score.items[sel]; if (n.type === 'note') blip(sel); }); };
     const blip = U.guard(async i => { await A.ready(); const row = SJ.timeline(score, U.inst().shift).find(x => x.i === i); A.silence(); if (row) A.tone(row.concert, A.ctx.currentTime + .02, .4); });

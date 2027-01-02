@@ -12,22 +12,25 @@ globalThis.SJ = globalThis.SJ || {};
   const best = k => U.st.best['game-' + k]?.score || 0, show = v => Number.isInteger(v) ? v : v.toFixed(1);
 
   // ---------- 一覧
-  SJ.gameDesk = el => {
+  // 今日の課題とコイン（ホームに置く）
+  SJ.todayHTML = () => {
     const st = U.st, ms = P.missions(st), run = P.streak(st);
-    el.innerHTML = `<div class="today"><div class="purse"><b class="coin">${st.coins}</b>${run ? `<span>${run}日連続</span>` : ''}<button data-closet="1">着せ替え</button></div><h2>今日の課題</h2><ul>${ms.map(m => `<li class="${m.done ? 'done' : ''}"><span>${m.text}</span><i style="--r:${m.n / m.need}"></i><small>${m.done ? '達成' : `${m.n} / ${m.need}`}</small></li>`).join('')}</ul></div>
-      <div class="games">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><em>${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</em></span></button>`).join('')}</div>`;
+    return `<div class="purse"><b class="coin">${st.coins}</b>${run ? `<span>${run}日連続</span>` : ''}<button data-closet="1">着せ替え</button></div><h2>今日の課題</h2><ul>${ms.map(m => `<li class="${m.done ? 'done' : ''}"><span>${m.text}</span><i style="--r:${m.n / m.need}"></i><small>${m.done ? '達成' : `${m.n} / ${m.need}`}</small></li>`).join('')}</ul>`;
+  };
+  SJ.gameDesk = el => {
+    el.innerHTML = `<h2 class="title">ゲーム</h2><p class="lead">短い時間で遊べて、最高記録が残ります。</p><div class="games">${Object.entries(GAMES).map(([k, g]) => `<button data-game="${k}" style="--c:${SJ.INKS[g.mon][1]}"><canvas data-mon="${g.mon}" data-sing="1"></canvas><span><b>${g.name}</b><small>${g.text}</small><em>${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</em></span></button>`).join('')}</div>`;
   };
   function card(k) {
     const g = GAMES[k];
-    U.frame(`<div class="intro" style="${SJ.wall(g.mon)}"><canvas data-mon="${g.mon}" data-sing="1"></canvas></div><div class="card center"><h1>${g.name}</h1><p class="lead center"><b>${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${k === 'fast' ? '実音と楽譜の音' : U.keyName(U.fifths())}</p><p class="lead">${g.how}</p>
+    U.frame(`<button class="back" data-tab="game">‹ ゲームの一覧</button><div class="intro" style="${SJ.wall(g.mon)}"><canvas data-mon="${g.mon}" data-sing="1"></canvas></div><div class="card center"><h1>${g.name}</h1><p class="lead center"><b>${U.inst().name}の${U.inst().shift % 12 ? '移調譜' : '譜面'}</b><br>${k === 'fast' ? '実音と楽譜の音' : U.keyName(U.fifths())}</p><p class="lead">${g.how}</p>
       ${g.guide ? `<div class="seg" role="radiogroup" aria-label="手本">${[[1, '手本あり'], [0, '手本なし']].map(([v, t]) => `<button role="radio" aria-checked="${!!U.st.guide === !!v}" data-guide="${v}">${t}</button>`).join('')}</div><p class="sub">手本なしは、コインが1.5倍になります。</p>` : ''}
-      <button class="go" data-start="${k}">始める</button><p class="sub center">${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</p><div class="row"><button data-tab="game">ゲーム一覧へ</button></div></div>`, 'stage'); SJ.paintAll(U.$('#app'));
+      <button class="go" data-start="${k}">始める</button><p class="sub center">${best(k) ? `最高 ${show(best(k))}${g.unit}` : 'まだ記録なし'}</p></div>`, 'stage'); SJ.paintAll(U.$('#app'));
   }
   function closet(part = 'hair') {
     const st = U.st, [, items] = P.ITEMS[part];
-    U.frame(`<header class="top"><h1>着せ替え</h1><b class="coin">${st.coins}</b></header><div class="intro mirror" style="${SJ.wall(4)}"><canvas data-hero data-sing="1"></canvas></div><div class="card"><div class="seg" role="radiogroup" aria-label="着せ替える場所">${Object.entries(P.ITEMS).map(([k, v]) => `<button role="radio" aria-checked="${k === part}" data-closet="${k}">${v[0]}</button>`).join('')}</div>
+    U.frame(`<button class="back" data-tab="home">‹ ホーム</button><header class="top"><h1>着せ替え</h1><b class="coin">${st.coins}</b></header><div class="intro mirror" style="${SJ.wall(4)}"><canvas data-hero data-sing="1"></canvas></div><div class="card"><div class="seg" role="radiogroup" aria-label="着せ替える場所">${Object.entries(P.ITEMS).map(([k, v]) => `<button role="radio" aria-checked="${k === part}" data-closet="${k}">${v[0]}</button>`).join('')}</div>
       <div class="wear">${items.map(([id, name, color, price]) => `<button data-wear="${part}:${id}" aria-pressed="${(st.look[part] || items[0][0]) === id}">${color ? `<i style="background:${color}"></i>` : ''}<b>${name}</b><small>${P.owns(st, part, id) ? ((st.look[part] || items[0][0]) === id ? '着用中' : '持っている') : `<span class="coin">${price}</span>`}</small></button>`).join('')}</div>
-      <p class="sub center">コインは、ライブ・ゲーム・練習と今日の課題で増えます。</p><div class="row"><button data-tab="game">ゲーム一覧へ</button></div></div>`, 'stage'); SJ.paintAll(U.$('#app'));
+      <p class="sub center">コインは、ライブ・ゲーム・練習と今日の課題で増えます。</p></div>`, 'stage'); SJ.paintAll(U.$('#app'));
   }
 
   // ---------- 声で操作するゲームの共通部分
@@ -180,7 +183,7 @@ globalThis.SJ = globalThis.SJ || {};
     U.end(); A.micOff(); if (fresh) st.best['game-' + k] = { score: r.score }; st.coins += coins; const got = U.gain([[k, r.score], ['perfect', k === 'fast' ? 0 : r.log.filter(x => x.grade.id === 'hana').length], ['combo', r.maxCombo], ...(k === 'fast' ? [['quiz', r.score]] : [])]); A.sfx(fresh ? 'hana' : 'double');
     U.frame(`<div class="banner win" style="${SJ.wall(gm.mon)}">${fresh ? '<div class="confetti">' + Array.from({ length: 24 }, (_, i) => `<i style="--x:${i * 4.2}%;--d:${(i * 7 % 10) / 8}s;--c:${[...SJ.INKS[gm.mon], '#fff'][i % 3]}"></i>`).join('') + '</div>' : ''}<h1>${fresh ? '新記録！' : '終了'}</h1><div class="perch"><canvas data-hero data-happy="${r.score ? 1 : 0}"></canvas><canvas data-mon="${gm.mon}" data-sing="1"></canvas></div></div>
       <div class="card report"><p class="sub">${gm.name}</p><p class="big"><b>${show(r.score)}</b>${gm.unit}</p><p class="sub">${old ? `これまでの最高 ${show(old)}${gm.unit}` : '初めての記録です'}${r.maxCombo > 1 ? `　最大${r.maxCombo}連続` : ''}</p>${mean !== null && k !== 'long' ? `<p class="sub">平均のずれ ${Math.round(mean)}セント</p>` : ''}${r.extra ? `<p class="lead center">${r.extra}</p>` : ''}<p class="earn"><span class="coin">+${coins}</span></p>${got.map(t => `<p class="new">${t}</p>`).join('')}
-      <button class="go" data-start="${k}">もう一度</button><div class="row"><button data-tab="game">ゲーム一覧へ</button></div></div>`); SJ.paintAll(U.$('#app'));
+      <button class="go" data-start="${k}">もう一度</button><div class="row"><button data-tab="game">ゲームの一覧へ</button></div></div>`); SJ.paintAll(U.$('#app'));
   }
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.game) card(d.game); else if (d.start) START[d.start](); else if (d.closet) closet(d.closet === '1' ? 'hair' : d.closet); else if (d.guide) { U.st.guide = d.guide === '1'; U.save(); document.querySelectorAll('[data-guide]').forEach(x => x.setAttribute('aria-checked', x === b)); }

@@ -129,12 +129,12 @@ globalThis.SJ = globalThis.SJ || {};
   // 授業の内容。deg = 音階の何番目か（0 = 主音）、c = 半音の変化。
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const LESSONS = [
-    { id: 1, title: '最初の3音', note: '主音から順次進行', degs: range(0, 2), leap: 2 },
-    { id: 2, title: '5つの音', note: '主音から第5音まで', degs: range(0, 4), leap: 2 },
-    { id: 3, title: '主和音', note: '分散和音の跳躍', degs: [0, 2, 4, 7], leap: 9 },
-    { id: 4, title: '音階', note: '1オクターブの順次進行', degs: range(0, 7), leap: 2 },
-    { id: 5, title: '跳躍', note: '3度以上の跳躍', degs: range(0, 7), leap: 9, min: 2 },
-    { id: 6, title: '主音より下', note: '下の第5音から上の第5音まで', degs: range(-3, 4), leap: 9 },
+    { id: 1, title: '最初の3音', note: '主音から3つを順番に', degs: range(0, 2), leap: 2 },
+    { id: 2, title: '5つの音', note: '主音から5つを順番に', degs: range(0, 4), leap: 2 },
+    { id: 3, title: '主和音', note: '和音の形で飛ぶ', degs: [0, 2, 4, 7], leap: 9 },
+    { id: 4, title: '音階', note: '1オクターブを順番に', degs: range(0, 7), leap: 2 },
+    { id: 5, title: '跳躍', note: '2つ以上離れた音へ飛ぶ', degs: range(0, 7), leap: 9, min: 2 },
+    { id: 6, title: '主音より下', note: '主音の下の音も使う', degs: range(-3, 4), leap: 9 },
     { id: 7, title: '♯と♭', note: '臨時記号つきの音', degs: range(0, 7), leap: 4, chroma: .45 },
     { id: 8, title: '卒業試験', note: '全範囲の総合問題', degs: range(-3, 9), leap: 9, chroma: .3 },
   ];
