@@ -89,3 +89,6 @@ test('描画の間引き：120Hzは約60回、遅い端末だけ細かさを下�
  const go=(S,ms,sec)=>{let n=0,t=0,c=0;const turn=S.pacer(()=>c++);while(t<sec*1000){if(turn(t))n++;t+=ms(S)}return[n/sec,c]};
  let S=mk(),r=go(S,()=>1000/120,10);assert.ok(r[0]>55&&r[0]<62);assert.equal(S.fine(),2);S=mk();r=go(S,()=>1000/60,10);assert.ok(r[0]>59);assert.equal(r[1],0);
  S=mk();go(S,S=>15*S.fine(),20);assert.ok(S.fine()<2&&15*S.fine()<=22.6);S=mk();r=go(S,()=>33,20);assert.equal(S.fine(),2);assert.equal(r[1],2)});
+
+test('お手本：小節に分け、まねは手本と自分を交互に。音のない小節では歌わせない',()=>{require('../js/demo.js');const n=d=>({type:'note',d,acc:null,dur:2,dot:false}),B={type:'bar'},R={type:'rest',dur:4,dot:false},score={clef:'treble',fifths:0,items:[n(28),n(29),B,n(30),n(31),B,R,B,R,B,n(28)]};
+ const {bars}=S.demo.measures(score,2);assert.deepEqual(bars.map(b=>[b.m,b.b0,b.b1]),[[0,0,4],[1,4,8],[2,8,12],[3,12,16],[4,16,18]]);assert.deepEqual(S.demo.turns(bars,true).map(t=>[t.b0,t.b1,t.mine]),[[0,8,false],[0,8,true],[8,16,false],[16,18,false],[16,18,true]]);assert.deepEqual(S.demo.turns(bars,false).map(t=>[t.b0,t.b1]),[[0,18]]);assert.deepEqual(S.demo.turns([],true),[])});
