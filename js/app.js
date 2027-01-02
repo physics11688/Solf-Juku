@@ -160,11 +160,11 @@ globalThis.SJ = globalThis.SJ || {};
     }
     result(r, { mon, win: r.heat >= .5, total: 10, key, title, retry: go, note: 'PERFECTは5秒以内、GREATは10秒以内の正解です。' });
   }); return go; };
-  const quiz = quizzes('quiz', '移調クイズ', 1, mine => { const others = SJ.INSTRUMENTS.filter(i => SJ.mod(i.shift, 12)); let prev = ''; return k => {
-    let i, toConcert, m, id; do { i = SJ.mod(mine.shift, 12) && Math.random() < .8 ? mine : others[Math.random() * others.length | 0]; toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = i.id + toConcert + SJ.mod(m, 12); } while (id === prev || (k < 5 && SJ.spell(m, i.fifths).alter && Math.random() < .8)); prev = id;
+  const quiz = quizzes('quiz', '移調クイズ', 1, i => { const used = new Set(); return k => {
+    let toConcert, m, id; do { toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = toConcert + '' + SJ.mod(m, 12); } while (used.has(id) || (k < 5 && SJ.spell(m, i.fifths).alter && Math.random() < .8)); used.add(id);
     const W = x => SJ.solfa(SJ.spell(x, -1)), C = x => SJ.concertName(x), CR = x => `${C(x)}（${SJ.concertRead(C(x))}）`, name = x => toConcert ? C(x - i.shift) : W(x), right = name(m), wrong = [];
     for (const d of shuffle([i.shift, -i.shift, 1, -1, 2, -2, 5, 7, 3, -3])) { const v = name(m + d); if (v !== right && !wrong.includes(v) && wrong.length < 3) wrong.push(v); }
-    const n = { ...SJ.spell(m, -1), midi: m }; return { ins: i, n, also: SJ.octave(n, i.clef), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : `${SJ.concertRead(C(m - i.shift))}（実音）`, ask: `${i.name}の${toConcert ? `楽譜の「${W(m)}」。実音は？` : `人へ「実音${CR(m - i.shift)}ください」。楽譜ではどの音？`}`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${CR(m - i.shift)}`, concert: m - i.shift };
+    const n = { ...SJ.spell(m, -1), midi: m }; return { ins: i, n, also: SJ.octave(n, i.clef), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : `${SJ.concertRead(C(m - i.shift))}（実音）`, ask: toConcert ? `自分の楽譜の「${W(m)}」。実音は？` : `「実音${CR(m - i.shift)}ください」。自分の楽譜ではどの音？`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${CR(m - i.shift)}`, concert: m - i.shift };
   }; });
   const german = quizzes('german', 'ドイツ音名クイズ', 4, i => {
     const EASY = ['C', 'D', 'F', 'G', 'A', 'B♭'], all = SJ.germanFor(i), easy = shuffle(all.filter(n => EASY.includes(n.name))).slice(0, 3), list = [...easy, ...shuffle(all.filter(n => !EASY.includes(n.name))).slice(0, 7)]; while (list.length < 10) list.push(all.find(n => !list.includes(n)));

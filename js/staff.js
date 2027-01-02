@@ -72,7 +72,7 @@ globalThis.SJ = globalThis.SJ || {};
     if (!hide) for (const q of also ? [n, also] : [n]) o += note({ ...q, dur: 4, acc: q.alter === keyAlters(fifths)[mod(q.d, 7)] ? null : q.alter }, clef, x, base, s, 'target');
     return { inner: o, y, x0: x + s * 3.2, H };
   }
-  // 同じ音名のもう1つの音。ふつうはオクターブ上、上の加線が3本を超えるなら下。
-  const octave = (n, clef) => { const c = n.d + 7 > BOTTOM[clef] + 14 ? -1 : 1; return { ...n, d: n.d + 7 * c, midi: n.midi + 12 * c }; };
+  // 同じ音名のもう1つの音。ふつうはオクターブ上、上の加線が2本以上になるなら下（左上の音名に重なるため）。
+  const octave = (n, clef) => { const c = n.d + 7 > BOTTOM[clef] + 11 ? -1 : 1; return { ...n, d: n.d + 7 * c, midi: n.midi + 12 * c }; };
   Object.assign(SJ, { drawScore, drawQuestion, octave });
 })();
