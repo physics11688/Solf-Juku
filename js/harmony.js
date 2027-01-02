@@ -25,12 +25,17 @@ globalThis.SJ = globalThis.SJ || {};
     // 同じ節のくり返しには同じ和音が付くように、同じ旋律の区間どうしで点を分けあう
     const same = new Map(), sign = X.map(x => Array.from(x.subarray(0, 72), v => Math.round(v * 20)).join()); sign.forEach((k, i) => { k += '/' + sign[i + 1]; same.has(k) ? same.get(k).push(i) : same.set(k, [i]); });
     for (const at of same.values()) if (at.length > 1) { const mean = E[0].map((_, c) => at.reduce((v, i) => v + E[i][c], 0) / at.length); for (const i of at) E[i] = mean; }
-    let a = E[0];
-    for (let i = 1; i < n; i++) { const o = bits[i].head ? K * K : 0, from = [], next = new Float32Array(K); for (let c = 0; c < K; c++) { let top = -1e9, k = 0; for (let p = 0; p < K; p++) { const v = a[p] + T[o + p * K + c]; if (v > top) { top = v; k = p; } } next[c] = top + E[i][c]; from.push(k); } back.push(from); a = next; }
-    const path = [a.indexOf(Math.max(...a))]; for (const from of back.reverse()) path.unshift(from[path[0]]); return path;
+    // 和音の音と半音でぶつかる旋律（長い音・出だしの音ほど重い）を避ける
+    const table = CHORDS(), hit = table.map(c => Array.from({ length: 12 }, (_, p) => +(!c.tones.includes(p) && (c.tones.includes((p + 1) % 12) || c.tones.includes((p + 11) % 12)))));
+    E = E.map((e, i) => e.map((v, c) => { for (let p = 0; p < 12; p++) if (hit[c][p]) v -= (X[i][p] + X[i][12 + p] + X[i][24 + p] + X[i][36 + p]) / 4 * (1 + X[i][60 + p]); return v; }));
+    // 前からと後ろからの流れを合わせ、場所ごとにいちばん確かな和音を選ぶ。CALM は、同じ和音に居すわる分の割り引き
+    const CALM = .3, step = (i, p, c) => T[(bits[i].head ? K * K : 0) + p * K + c] - (p === c ? CALM : 0), lse = a => { const m = Math.max(...a); let v = 0; for (const x of a) v += Math.exp(x - m); return m + Math.log(v); }, ids = table.map((_, c) => c);
+    const front = [Array.from(E[0])], rear = [ids.map(() => 0)]; for (let i = 1; i < n; i++) front.push(ids.map(c => lse(ids.map(p => front[i - 1][p] + step(i, p, c))) + E[i][c]));
+    for (let i = n - 1; i > 0; i--) rear.unshift(ids.map(p => lse(ids.map(c => step(i, p, c) + E[i][c] + rear[0][c]))));
+    return front.map((f, i) => { const odds = f.map((v, c) => v + rear[i][c]); return odds.indexOf(Math.max(...odds)); });
   }
   // 和声の決まりで4つの声部（低音と上の3声）を並べる。1か所ずつではなく、曲を通していちばん無理のない並びを選ぶ。
-  // c は { root, third, seventh, same }（root は実音の音名の番号。same は前と同じ和音）
+  // c は { root, third, seventh, same, from, to }（root は実音の音名の番号。same は前と同じ和音、from と to は替わり目の前後の主旋律）
   const pcOf = x => SJ.mod(x, 12), forms = new Map();
   function layouts(c) {
     const id = [c.root, c.third, c.seventh].join(); if (forms.has(id)) return forms.get(id);
@@ -46,6 +51,7 @@ globalThis.SJ = globalThis.SJ || {};
     cost += leap <= 2 ? 0 : leap <= 7 ? leap === 6 ? .8 : .35 : leap === 12 ? .8 : 1.3; for (let i = 1; i < 4; i++) cost += Math.abs(d[i]) * .12 + (Math.abs(d[i]) > 4 ? .5 : 0);
     if (b.same) return cost + (leap ? .3 : 0);
     for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) { const g = (x[j] - x[i]) % 12; if (d[i] && g === (y[j] - y[i]) % 12 && (g === 0 || g === 7)) cost += 3; } // 平行5度・8度
+    if (b.from !== undefined && b.from !== b.to) for (let i = 0; i < 4; i++) { const g = pcOf(b.from - x[i]); if (d[i] && g === pcOf(b.to - y[i]) && (g === 0 || g === 7)) cost += i ? .5 : 2.5; } // 主旋律との平行
     const home = a.third === 4 && pcOf(b.root - a.root) === 5;
     for (let i = 0; i < 4; i++) { const p = pcOf(x[i] - a.root); if (home && p === 4 && d[i] !== 1 && !(b.seventh && d[i] === -1)) cost += 2.5; if (a.seventh && p === 10 && !(d[i] <= 0 && d[i] >= -2)) cost += 3; } // 導音は上へ、第7音は下へ
     return cost;
@@ -61,14 +67,25 @@ globalThis.SJ = globalThis.SJ || {};
     const close = () => { const len = t - from; if (len < .01) return; const step = len === 3 || len === 6 ? 3 : 2; let a = from; while (t - a > .01) { const b = t - a - step < 1 ? t : a + step; out.push({ b0: a, b1: b, head: a === from, bar: len, key: SJ.mod(SJ.tonicMidiNear(fifths, 60), 12) }); a = b; } from = t; };
     let fifths = score.fifths; for (const n of score.items) { if (n.type === 'key') { close(); fifths = n.fifths; } else if (n.type === 'bar') close(); else t += SJ.beatsOf(n); } close(); return out;
   }
+  // 2拍ごとの場所と、そこに付く和音
+  function plan(score) {
+    const rows = SJ.timeline(score, 0).filter(r => r.type === 'note'), bits = spans(score); if (!rows.length) return [];
+    const table = CHORDS(), out = []; for (let i = 0; i < bits.length;) { let j = i; while (j < bits.length && bits[j].key === bits[i].key) j++; const part = bits.slice(i, j); choose(part, rows).forEach((o, k) => out.push({ ...part[k], pick: o, chord: table[o] })); i = j; }
+    // 次へ進む力を足す：ii→V の ii と、V→I の V に第7音を加える（旋律とぶつかるときはそのまま）
+    const next = i => { for (let j = i + 1; j < out.length && out[j].key === out[i].key; j++) if (out[j].pick !== out[i].pick) return out[j].chord; };
+    const clear = (s, p) => !rows.some(r => { const q = pcOf(r.written - s.key - p); return (q === 1 || q === 11) && Math.min(s.b1, r.start + r.beats) - Math.max(s.b0, r.start) > .4; });
+    const rich = out.map((s, i) => { const c = s.chord, to = next(i); if (c.seventh || !to || pcOf(to.root - c.root) !== 5) return c; const five = c.third === 4 && c.root === (to.third === 3 ? to.root + 7 : 7) % 12, two = c.third === 3 && to.third === 4 && c.root === 2; return (five || two) && clear(s, pcOf(c.root + 10)) ? { ...c, seventh: true } : c; });
+    // 第7音を一度出したら、次へ進むまで引っこめない（引っこめないとぶつかるなら、はじめから出さない）
+    for (let i = out.length - 2; i >= 0; i--) { const a = rich[i], b = rich[i + 1]; if (out[i].key !== out[i + 1].key || a.root !== b.root || a.third !== b.third || !a.seventh || b.seventh) continue; if (clear(out[i + 1], pcOf(a.root + 10))) for (let j = i + 1; j < out.length && rich[j].root === a.root && rich[j].third === a.third && !rich[j].seventh && out[j].key === out[i].key && clear(out[j], pcOf(a.root + 10)); j++) rich[j] = { ...rich[j], seventh: true }; else rich[i] = { ...a, seventh: false }; }
+    return out.map((s, i) => ({ ...s, chord: rich[i] }));
+  }
   // 返り値は実音。b0/b1 は曲頭からの拍、bass と notes は MIDI 番号。
   function harmonize(score, shift) {
-    const rows = SJ.timeline(score, 0).filter(r => r.type === 'note'), bits = spans(score); if (!rows.length) return [];
-    const table = CHORDS(), path = [], out = [];
-    for (let i = 0; i < bits.length;) { let j = i; while (j < bits.length && bits[j].key === bits[i].key) j++; path.push(...choose(bits.slice(i, j), rows).map(k => table[k])); i = j; }
-    bits.forEach((s, i) => { const c = path[i], same = i > 0 && path[i - 1] === c && bits[i - 1].key === s.key; if (same && !s.head) { out.at(-1).b1 = s.b1; return; }
-      out.push({ b0: s.b0, b1: s.b1, root: c.root, third: c.third, seventh: c.seventh, same, pc: pcOf(c.root + s.key - shift) }); });
-    voices(out.map(c => ({ root: c.pc, third: c.third, seventh: c.seventh, same: c.same }))).forEach(([bass, ...notes], i) => Object.assign(out[i], { bass, notes }));
+    const rows = SJ.timeline(score, 0).filter(r => r.type === 'note'), out = [], is = (a, b) => a.root === b.root && a.third === b.third && a.seventh === b.seventh; let old = null;
+    for (const s of plan(score)) { const c = s.chord, same = !!old && is(old.chord, c) && old.key === s.key; old = s; if (same && !s.head) { out.at(-1).b1 = s.b1; continue; }
+      const from = rows.findLast(r => r.start < s.b0 - .01), to = rows.find(r => r.start <= s.b0 + .01 && r.start + r.beats > s.b0 + .01);
+      out.push({ b0: s.b0, b1: s.b1, root: c.root, third: c.third, seventh: c.seventh, same, pc: pcOf(c.root + s.key - shift), ...(from && to && from !== to ? { from: from.written - shift, to: to.written - shift } : {}) }); }
+    voices(out.map(c => ({ root: c.pc, third: c.third, seventh: c.seventh, same: c.same, from: c.from, to: c.to }))).forEach(([bass, ...notes], i) => Object.assign(out[i], { bass, notes }));
     return out;
   }
   Object.assign(SJ, { harmonize });

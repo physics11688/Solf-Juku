@@ -97,9 +97,11 @@ globalThis.SJ = globalThis.SJ || {};
       <label class="check" id="guideRow" ${U.st.ears ? '' : 'hidden'}><input type="checkbox" id="guide">歌うときも手本を鳴らす</label>${U.earsPick()}
       ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div>`, 'scorepage');
     const width = () => Math.min(720, $('#app').clientWidth - 8);
-    const draw = () => { drawn = SJ.drawScore(score, width(), { marks, selected: editing ? sel : -1, names }); $('#sheet').innerHTML = drawn.svg; if (editing) $('#sheet').querySelectorAll('.hit').forEach(h => h.onclick = () => { sel = +h.dataset.i; tools(); draw(); const n = score.items[sel]; if (n.type === 'note') blip(sel); }); };
+    const draw = () => { drawn = SJ.drawScore(score, width(), { marks, selected: editing ? sel : -1, names }); $('#sheet').innerHTML = drawn.svg; if (editing) $('#sheet').querySelectorAll('.hit').forEach(h => h.onclick = () => { sel = +h.dataset.i; tools(); draw(); reveal(); const n = score.items[sel]; if (n.type === 'note') blip(sel); }); };
     const blip = U.guard(async i => { await A.ready(); const row = SJ.timeline(score, U.inst().shift).find(x => x.i === i); A.silence(); if (row) A.tone(row.concert, A.ctx.currentTime + .02, .4); });
     const change = fn => { undo.push(JSON.stringify(score.items)); if (undo.length > 40) undo.shift(); fn(score.items); sel = SJ.clamp(sel, -1, score.items.length - 1); if (!U.save()) U.toast('変更を保存できませんでした。'); marks = {}; tools(); draw(); };
+    // 選んだ所が、下に固定した操作部に隠れていたら見える位置へ動かす
+    const reveal = () => { const p = $('#sheet .hit[data-i="' + sel + '"]')?.getBoundingClientRect(), t = $('.tools')?.getBoundingClientRect(); if (p && t && (p.top < 0 || p.bottom > t.top)) scrollBy({ top: p.top - 90, behavior: 'smooth' }); };
     function tools() {
       if (!editing) { $('#tools').innerHTML = ''; return; } const n = score.items[sel], note = n?.type === 'note', key = n?.type === 'key', bar = key || n?.type === 'bar';
       $('#tools').innerHTML = `<div class="tools">${n ? `<div>${note ? '<button data-e="up">高く</button><button data-e="down">低く</button>' + [[-1, '♭'], [0, '♮'], [1, '♯']].map(([v, t]) => `<button data-acc="${v}" aria-pressed="${n.acc === v}">${t}</button>`).join('') : ''}</div><div>${bar ? '' : [[4, '全'], [2, '2分'], [1, '4分'], [.5, '8分'], [.25, '16分']].map(([v, t]) => `<button data-dur="${v}" aria-pressed="${n.dur === v}">${t}</button>`).join('') + `<button data-e="dot" aria-pressed="${!!n.dot}">付点</button><button data-e="tri" aria-pressed="${!!n.tri}">3連</button>${note ? `<button data-e="tie" aria-pressed="${!!n.tie}">次とタイ</button>` : ''}`}${key ? `<label>ここからの調号<select id="eKey">${keyOpts(n.fifths)}</select></label>` : ''}</div>
@@ -139,7 +141,7 @@ globalThis.SJ = globalThis.SJ || {};
     $('#pFight').onclick = () => { stop(); SJ.live.song(score); }; $('#pSing').onclick = () => r ? stop() : perform(); $('#pPlay').onclick = () => { stop(); SJ.demo.page(score); }; bindTempo(score, () => U.save());
     $('#names').onchange = e => { names = e.target.checked; draw(); }; $('#guide').onchange = e => guide = e.target.checked; $('#chord').onchange = e => { U.st.chord = e.target.checked; U.save(); };
     document.querySelectorAll('.scorepage [data-ears]').forEach(b => b.addEventListener('click', () => { if (r) stop(); $('#guideRow').hidden = b.dataset.ears !== '1'; }));
-    if (!score.builtin) { $('#pEdit').onclick = () => { if (r) stop(); editing = !editing; sel = -1; marks = {}; tools(); draw(); $('#sheet').scrollIntoView({ block: 'nearest' }); };
+    if (!score.builtin) { $('#pEdit').onclick = () => { if (r) stop(); editing = !editing; sel = -1; marks = {}; tools(); draw(); if (editing) scrollTo(0, $('#sheet').getBoundingClientRect().top + scrollY - 12); };
       $('#pName').onclick = () => { const v = prompt('楽譜の名前', score.title)?.trim(); if (v) { score.title = v.slice(0, 40); U.save(); $('h1').textContent = score.title; } };
       $('#pDel').onclick = () => { if (confirm(`「${score.title}」を消しますか？`)) { U.st.scores.splice(U.st.scores.indexOf(score), 1); delete U.st.best['song-' + score.id]; U.save(); U.home('score'); } }; }
     tools(); draw();
