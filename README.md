@@ -97,7 +97,7 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 |---|---|
 | `js/theory.js` | 移調・音名・調号・出題 |
 | `js/pitch.js` | 音程検出（YIN）、判定、伴奏の音量の決め方 |
-| `js/harmony.js` | 旋律に合う和音をつける |
+| `js/harmony.js`、`js/chordnet.js` | 旋律に合う和音をつける。`chordnet.js` は学習したモデルの値（`scripts/chords/` で作る） |
 | `js/audio.js` | 再生・マイク・時計 |
 | `js/staff.js` `js/glyphs.js` | 五線譜の描画 |
 | `js/demo.js` | お手本モード |
@@ -126,7 +126,14 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 
 **スピーカーでの採点**　自分が歌うあいだは、声の大きさに合わせて伴奏を1〜6割残します。パートナーの番に測った回り込みより十分大きい音だけを、声とみなします。
 
-**楽譜の和音**　2拍ごとに、旋律に含まれる音と和音の進み方から、主和音や属和音などを選びます。曲によっては原曲の和音と異なります。
+**楽譜の和音**　2拍ごとに、前後の旋律・拍の位置・和音の進み方から、21種類の和音のどれかを小さなモデル（約27万個の値、360KB）が選びます。人が和音を付けた旋律（民謡など約2万曲と、ポップス約780曲）から学びました。学習に使っていない曲で、人の付けた和音と根音・長短まで一致した割合は次のとおりです。
+
+| | 手作りの規則（以前） | 学習したモデル | 人どうし |
+|---|---|---|---|
+| 民謡など（500曲） | 65% | 74% | 約82%（ほぼ同じ旋律に別の人が付けた和音） |
+| ポップス（130曲） | 34% | 46% | 未計測 |
+
+曲によっては原曲の和音と異なります。
 
 歌の採点の精度は、合成した歌声での計算です。本物の歌声では、まだ測っていません。
 
@@ -135,7 +142,7 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 | ライブ（8曲、284音） | 黙っていて点が入る | 0% |
 | | 声と伴奏が同じ大きさのとき、正しい音を認める | 98.9% |
 | 楽譜の和音（4曲×3楽器、372音） | 黙っていて点が入る | 0% |
-| | 声と和音が同じ大きさのとき、正しい音を認める | 100% |
+| | 声と和音が同じ大きさのとき、正しい音を認める | 99.2% |
 | 写真の読み取り | 画面に映した市販のパート譜を撮った写真1枚（105音） | 全音正解 |
 | | 自動で作った楽譜15曲×3条件（きれい・写真風・悪条件、計1335音） | 高さ・長さとも100% |
 | | スラーや転調の多い自動生成のパート譜24枚（2266音） | 高さ99.8%、長さ99.7% |
@@ -150,4 +157,5 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 - [Beat Paradise](https://github.com/physics11688/Beat-Paradise)：実際に鳴っている時刻での同期、ランクと助言、ライブの伴奏（[ACE Music](https://acemusic.ai) で生成）
 - 楽譜の読み取り：[homr](https://github.com/liebharc/homr)（homr contributors）のモデルの重みを圧縮して使用。CC BY-SA 4.0。Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0（くわしくは `omr/README.md`）
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime)（Microsoft）：MIT
+- 和音のモデルの学習：[IrishMAN](https://huggingface.co/datasets/sander-wood/irishman)（thesession.org と abcnotation.com の旋律と和音、MIT、研究・非営利向け）と [POP909-CL](https://huggingface.co/datasets/Itsuki-music/POP909-CL-Dataset)（MIT）。曲のデータは入れていない
 - Bravura（Steinberg）、Mochiy Pop One、Zen Maru Gothic：SIL OFL 1.1（`licenses/`）。Bravura の輪郭は VexFlow 4.2.5 から抽出

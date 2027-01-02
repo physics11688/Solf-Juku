@@ -1,7 +1,7 @@
 // 伴奏がマイクに回り込んだときの採点。黙っていて点が入る割合と、正しく歌ったときに点が入る割合を調べる。
 // 使い方: node tests/bleed.cjs （ffmpeg が必要）
 const { execFileSync } = require('child_process'), path = require('path'), { Worker, isMainThread, workerData, parentPort } = require('worker_threads'), R = path.join(__dirname, '..');
-for (const f of ['glyphs', 'theory', 'pitch', 'livedata', 'harmony', 'songs']) require(path.join(R, 'js', f + '.js')); const SJ = globalThis.SJ;
+for (const f of ['glyphs', 'theory', 'pitch', 'livedata', 'chordnet', 'harmony', 'songs']) require(path.join(R, 'js', f + '.js')); const SJ = globalThis.SJ;
 const SONGS = SJ.SONGS.flatMap(s => ['bb-trumpet', 'alto-sax', 'tuba'].map(i => [s.id, i]));
 if (isMainThread) for (const [head, list] of [['ライブ8曲', SJ.LIVES.map(v => v.id)], ['楽譜の和音（収録4曲×3楽器）', SONGS]]) { Promise.all(list.map(d => new Promise((ok, no) => new Worker(__filename, { workerData: d }).on('message', ok).on('error', no)))).then(rs => { console.log(head);
   for (const k of Object.keys(rs[0])) { const [a, n] = rs.reduce((s, r) => [s[0] + r[k][0], s[1] + r[k][1]], [0, 0]), vol = rs.reduce((s, r) => s + r[k][2], 0) / rs.length; console.log(k, `${a}/${n}音で点が入る (${(a / n * 100).toFixed(1)}%)  歌う番の伴奏 ${Math.round(vol * 100)}%  曲別 ${rs.map(r => Math.round(r[k][0] / r[k][1] * 100)).join(' ')}`); } }); }
