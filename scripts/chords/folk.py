@@ -1,6 +1,6 @@
 # 旋律に付ける和音のモデル 1：民謡など（ABCの旋律＋和音名）を読み、学習用と検証用に分ける
 # データ：https://huggingface.co/datasets/sander-wood/irishman の train.json と validation.json（data/val.json）を data/ に置く
-# 手順：python folk.py; python pop.py; python train.py 330 96 1 m1.pt; python export.py ../../js/chordnet.js m1.pt（PyTorch、NumPy、mido が必要）
+# 手順：python folk.py; python pop.py; python train.py 1000 128 5 m.pt; python export.py ../../js/chordnet.js m.pt（PyTorch、NumPy、mido が必要）
 import json,re,sys,collections,pickle
 from fractions import Fraction as F
 from multiprocessing import Pool

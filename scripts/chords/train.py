@@ -48,7 +48,7 @@ def feat(t):
     return X,g,Y
 class Net(nn.Module):
     def __init__(s,h):
-        super().__init__();s.inp=nn.Linear(NF+24,h);s.c=nn.ModuleList(nn.Conv1d(h,h,5 if d<8 else 3,padding=(2 if d<8 else 1)*d,dilation=d) for d in DIL);s.out=nn.Linear(h,len(C));s.tr=nn.Parameter(torch.zeros(2,len(C),len(C)));s.d=nn.Dropout(.15)
+        super().__init__();s.inp=nn.Linear(NF+24,h);s.c=nn.ModuleList(nn.Conv1d(h,h,5 if d<8 else 3,padding=(2 if d<8 else 1)*d,dilation=d) for d in DIL);s.out=nn.Linear(h,len(C));s.tr=nn.Parameter(torch.zeros(2,len(C),len(C)));s.d=nn.Dropout(.25)
     def forward(s,X,G,M):
         m=M[...,None];x=torch.relu(s.inp(s.d(torch.cat([X,G[:,None].expand(-1,X.shape[1],-1)],-1))))*m
         for c in s.c:x=x+s.d(torch.relu(c(x.transpose(1,2)).transpose(1,2)))*m
@@ -88,7 +88,7 @@ if __name__=='__main__':
     A=[x for d in F[0] for x in cut(d)];P=[x for d in F[2] for x in cut(d)];print('学習',len(A),len(P),flush=True)
     net=Net(h);print('値の数',sum(x.numel() for x in net.parameters()));op=torch.optim.AdamW(net.parameters(),2e-3,weight_decay=.02);t0=time.time();step=0;ep=0
     while time.time()-t0<lim:
-        D=A+P*2;random.shuffle(D);D.sort(key=lambda d:len(d[0])+random.random()*8);B=[D[i:i+32] for i in range(0,len(D),32)];random.shuffle(B);ep+=1
+        D=A+P*4;random.shuffle(D);D.sort(key=lambda d:len(d[0])+random.random()*8);B=[D[i:i+32] for i in range(0,len(D),32)];random.shuffle(B);ep+=1
         for b in B:
             f=(time.time()-t0)/lim
             if f>=1:break
