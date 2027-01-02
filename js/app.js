@@ -150,8 +150,8 @@ globalThis.SJ = globalThis.SJ || {};
   const quizzes = (key, title, mon, make) => { makers[key] = make; const go = guard(async () => {
     const r = begin(); await A.ready(); if (r.dead) throw STOP; r.log = []; r.points = 0; r.combo = r.maxCombo = 0; startDuel(r, mon); const next = make(inst());
     for (let k = 0; k < 10; k++) {
-      const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, H: 185, s: 12 }), B = draw(q.hide);
-      frame(`${scoreBar(r, k, 10)}${duel(r)}<div class="board small"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>
+      const q = next(k), width = Math.min(720, app().clientWidth - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, 0, width, { hide, also: q.also, H: 185, s: 12 }), B = draw(q.hide);
+      frame(`${scoreBar(r, k, 10)}${duel(r)}<div class="board small ask"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>
         <div class="timer"><i></i></div><p id="say" class="say talk up">${q.ask}</p><div class="opts four">${shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b>${SJ.concertRead(v) ? `<small>${SJ.concertRead(v)}</small>` : ''}</button>`).join('')}</div><p class="combo" id="combo"></p>`, 'play'); SJ.paintAll(app());
       r.answer = q.right; let pick = null; const t = performance.now(); document.querySelectorAll('.opts button').forEach(b => b.onclick = () => pick ??= b);
       while (!pick) await sleep(50, r); $('.timer').classList.add('stop'); const ok = pick.dataset.v === q.right, sec = (performance.now() - t) / 1000; pick.classList.add(ok ? 'ok' : 'ng'); document.querySelector(`.opts [data-v="${q.right}"]`).classList.add('ok');
@@ -172,7 +172,7 @@ globalThis.SJ = globalThis.SJ || {};
       // 誤答：移調を忘れた音、逆向きに移調した音、半音違い、隣の音名
       const near = shuffle([-1, 1].flatMap(c => [sp(n.midi + c), sp(n.midi + 2 * c), sp(n.midi + 3 * c)]));
       for (const x of [sp(n.concert), sp(n.concert - i.shift), ...near]) if (wrong.length < 3 && !used.includes(pc(x.midi)) && !wrong.includes(SJ.solfa(x))) { wrong.push(SJ.solfa(x)); used.push(pc(x.midi)); }
-      const t = SJ.twin(n); return { ins: i, n, hide: true, head: n.name, sub: n.read, ask: `「${n.read}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
+      const t = SJ.twin(n); return { ins: i, n, also: SJ.octave(n, i.clef), hide: true, head: n.name, sub: n.read, ask: `「${n.read}」。${i.name}の楽譜では？`, right, wrong, label: right, tell: `${n.name}（${n.read}） ＝ 楽譜の${right}${t ? `（${SJ.solfa(t)}と同じ高さ）` : ''}`, concert: n.concert }; };
   });
 
   // 課題の進みを記録し、達成した分の文を返す

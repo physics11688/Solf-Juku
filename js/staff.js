@@ -66,11 +66,13 @@ globalThis.SJ = globalThis.SJ || {};
     return { svg: `<svg viewBox="0 0 ${width} ${y.toFixed(0)}" width="${width}" height="${y.toFixed(0)}" role="img" aria-label="楽譜">${o}<line id="cursor" class="cursor" x1="-9" x2="-9" y1="0" y2="0"/>${hit}</svg>`, pos };
   }
   // 1音だけの板書。右側は声の軌跡を描く場所。
-  function drawQuestion(n, clef, fifths, width, { hide = false, s = 15, H = SJ.clamp(Math.round((globalThis.innerHeight || 600) * .38), 260, 340) } = {}) {
-    const base = H / 2 + 2 * s, h = head(clef, fifths, s, base, s), x = h.x + s * 1.4;
+  function drawQuestion(n, clef, fifths, width, { hide = false, also = null, s = 15, H = SJ.clamp(Math.round((globalThis.innerHeight || 600) * .38), 260, 340) } = {}) {
+    const base = H / 2 + 2 * s, h = head(clef, fifths, s, base, s), x = h.x + s * (also ? 5.4 : 1.4);
     let o = lines(s * .5, width - s * .5, base, s) + h.svg; const y = yOf(n.d, clef, base, s);
-    if (!hide) { const ks = keyAlters(fifths)[mod(n.d, 7)]; o += note({ ...n, dur: 4, acc: n.alter === ks ? null : n.alter }, clef, x, base, s, 'target'); }
+    if (!hide) for (const q of also ? [n, also] : [n]) o += note({ ...q, dur: 4, acc: q.alter === keyAlters(fifths)[mod(q.d, 7)] ? null : q.alter }, clef, x, base, s, 'target');
     return { inner: o, y, x0: x + s * 3.2, H };
   }
-  Object.assign(SJ, { drawScore, drawQuestion });
+  // 同じ音名のもう1つの音。ふつうはオクターブ上、上の加線が3本を超えるなら下。
+  const octave = (n, clef) => { const c = n.d + 7 > BOTTOM[clef] + 14 ? -1 : 1; return { ...n, d: n.d + 7 * c, midi: n.midi + 12 * c }; };
+  Object.assign(SJ, { drawScore, drawQuestion, octave });
 })();
