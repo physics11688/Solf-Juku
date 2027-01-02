@@ -90,10 +90,10 @@ globalThis.SJ = globalThis.SJ || {};
   }
   function page(score, editing = false) {
     U.end(); A.micOff(); let sel = -1, marks = {}, undo = [], drawn, names = true, guide = false, r = null;
-    U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div id="acts"><button class="go" id="pPlay">お手本</button><div class="row main"><button id="pSing">歌って採点</button><button id="pFight">この曲でライブ</button></div><p id="say" class="say" aria-live="polite"></p></div><div class="sheet" id="sheet"></div>
+    U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div id="acts"><button class="go" id="pPlay">お手本</button><div class="row main"><button id="pSing">歌って採点</button><button id="pFight">この曲でライブ</button></div><label class="check chord"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音を鳴らす</label><p id="say" class="say" aria-live="polite"></p></div><div class="sheet" id="sheet"></div>
       <div id="tools"></div>
       <div class="card flat">${tempoBox(score)}
-      <label class="check"><input type="checkbox" id="names" checked>階名を書く</label><label class="check"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音の伴奏をつける</label>
+      <label class="check"><input type="checkbox" id="names" checked>階名を書く</label>
       <label class="check" id="guideRow" ${U.st.ears ? '' : 'hidden'}><input type="checkbox" id="guide">歌うときも手本を鳴らす</label>${U.earsPick()}
       ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div>`, 'scorepage');
     const width = () => Math.min(720, $('#app').clientWidth - 8);
