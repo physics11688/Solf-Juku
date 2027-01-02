@@ -75,3 +75,7 @@ test('B♭をドと読む楽器：名前だけが変わり、譜面の音は変�
  try{for(const id of ['trombone','euphonium','tuba'])assert.deepEqual(names(id),S.SOLFA,id);for(const id of ['bassoon','double-bass','flute'])assert.equal(names(id)[0],'シ♭',id);
   S.readInB(true);for(let m=40;m<64;m++)for(const f of [-5,-2,0,3]){const n=S.spell(m,f),x=S.solfa(n),l=S.SOLFA.findIndex(q=>x.startsWith(q)&&/^[♭♯𝄪𝄫]?$/u.test(x.slice(q.length)));assert.equal(S.mod(S.NAT[l]+({'♭':-1,'♯':1,'𝄪':2,'𝄫':-2}[x.slice(S.SOLFA[l].length)]||0),12),S.mod(m+2,12),x)}
   assert.equal(S.letterOf(0),6);const tp=S.SOURCES.find(s=>s.id==='bb');assert.deepEqual(S.readAs({clef:'treble',fifths:0,items:[28,30,32].map(d=>({type:'note',d,acc:null,dur:1}))},tp,S.instrument('trombone')).labels,['ド','ミ','ソ'])}finally{S.readInB(false)}});
+
+test('ビートの伴奏：問題の音は必ず和音に入り、鳴る音はすべてその和音の音',()=>{require('../js/groove.js');const G=S.groove;for(let pc=0;pc<12;pc++)for(let home=0;home<12;home++){let c=null;for(let k=0;k<6;k++){c=G.chordFor(pc,home,c);assert.ok(c.tones.includes(pc));assert.deepEqual([...new Set(c.notes.map(m=>m%12))].sort(),[...c.tones].sort());assert.equal(c.bass%12,c.root);
+ for(const seats of [0,1,2,3,4,5])for(let n=0;n<8;n++)for(const [what,,m,,vol] of G.part(n,seats,c,G.MOTIFS[k%4]))if(what==='tone'){assert.ok(c.tones.includes(m%12)||m===c.bass+7||m===c.bass+12);assert.ok(m>=36&&m<=98&&vol<=.45)}}}
+ const n=s=>Array.from({length:8},(_,i)=>G.part(i,s,G.chordFor(0,0),G.MOTIFS[0]).length).reduce((a,b)=>a+b);for(let s=1;s<=5;s++)assert.ok(n(s)>n(s-1))});
