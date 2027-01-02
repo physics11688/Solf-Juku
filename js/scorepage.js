@@ -29,11 +29,12 @@ globalThis.SJ = globalThis.SJ || {};
     review(res, opt);
   });
   function review(res, opt) {
-    const { gray, w, h } = res.image; let R = res.result, use = R.staves.map(() => true), src = U.inst().id;
+    const { gray, w, h } = res.image; let R = res.result, use = R.staves.map(() => true), src = U.inst().id; const pace = { tempo: 80, unit: 1 };
     U.frame(`<header class="top"><h1>読み取りの確認</h1></header><div class="card"><p class="lead" id="found"></p>
       <div class="two"><label>音部記号<select id="oClef"><option value="treble">ト音記号</option><option value="bass">ヘ音記号</option></select></label><label>調号<select id="oKey">${keyOpts(0)}</select></label></div>
       <label>どの楽器の楽譜？<select id="oInst">${SJ.INSTRUMENTS.map(i => `<option value="${i.id}" ${i.id === src ? 'selected' : ''}>${i.name}${i.id === src ? '（自分）' : ''}</option>`).join('')}</select></label><p class="sub" id="conv"></p>
       <div class="photo"><canvas id="pic" width="${w}" height="${h}"></canvas></div><p class="sub">青い印が読み取った音、黄色が休符です。写真の段を押すと、その段を使う・使わないを切り替えます。</p>
+      ${tempoBox(pace)}
       <button class="go" id="oOk">この内容で楽譜にする</button><div class="row"><button data-go="home">やめる</button></div></div>`);
     const base = document.createElement('canvas'); base.width = w; base.height = h; const bx = base.getContext('2d'), im = bx.createImageData(w, h); for (let i = 0; i < gray.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = gray[i]; im.data[i * 4 + 3] = 255; } bx.putImageData(im, 0, 0);
     const draw = () => { const c = $('#pic').getContext('2d'); c.drawImage(base, 0, 0); const sp = R.space; R.staves.forEach((s, i) => { const b = s.box; c.lineWidth = Math.max(2, sp * .15); c.strokeStyle = use[i] ? '#1f7a5c' : '#999'; c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); if (!use[i]) { c.fillStyle = 'rgba(255,255,255,.72)'; c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); return; }
@@ -43,8 +44,9 @@ globalThis.SJ = globalThis.SJ || {};
     let turn = 0; const again = U.guard(async () => { const me = ++turn; $('#oOk').disabled = true; opt = { clef: $('#oClef').value, fifths: +$('#oKey').value }; const r = await omr({ opt }).catch(() => { throw Error('読み直しに失敗しました。写真を選び直してください。'); }); if (me !== turn || !$('#pic')) return; R = r.result; draw(); });
     $('#oClef').value = opt.clef; $('#oClef').onchange = $('#oKey').onchange = again; $('#oInst').onchange = () => { $('#oClef').value = SJ.instrument($('#oInst').value).clef; conv(); again(); };
     $('#pic').onclick = e => { const b = $('#pic').getBoundingClientRect(), y = (e.clientY - b.top) * h / b.height, i = R.staves.findIndex(s => y >= s.box.y0 && y <= s.box.y1); if (i >= 0) { use[i] = !use[i]; draw(); } };
+    bindTempo(pace);
     $('#oOk').onclick = () => { const items = R.staves.filter((_, i) => use[i]).flatMap(s => s.items.at(-1)?.type === 'bar' ? s.items : [...s.items, { type: 'bar' }]).map(n => n.type === 'bar' ? { type: 'bar' } : n.type === 'rest' ? { type: 'rest', dur: n.dur, dot: !!n.dot } : { type: 'note', d: n.d, acc: n.acc, dur: n.dur, dot: !!n.dot });
-      let s = { id: 'm' + Date.now(), title: `写真の楽譜 ${new Date().getMonth() + 1}/${new Date().getDate()}`, tempo: 80, clef: opt.clef, fifths: opt.fifths, items }; s = convert(s, SJ.instrument($('#oInst').value), U.inst()); s.inst = U.inst().id;
+      let s = { id: 'm' + Date.now(), title: `写真の楽譜 ${new Date().getMonth() + 1}/${new Date().getDate()}`, tempo: pace.tempo, unit: pace.unit, clef: opt.clef, fifths: opt.fifths, items }; s = convert(s, SJ.instrument($('#oInst').value), U.inst()); s.inst = U.inst().id;
       U.st.scores.unshift(s); if (!U.save()) { U.st.scores.shift(); U.toast('端末の保存場所がいっぱいです。古い楽譜を消してください。'); return; } page(s, true); };
     draw();
   }
@@ -61,12 +63,28 @@ globalThis.SJ = globalThis.SJ || {};
   }
 
   // ---------- 楽譜のページ
+  // ---------- 速さ。楽譜の「♩=92」をそのまま入れる。分からなければ、たたいた間隔から決める
+  // score.tempo は四分音符で数えた速さ、score.unit は何の音符で数えるか（1＝四分、1.5＝付点四分、2＝二分）
+  const UNITS = [[1, '四分音符'], [1.5, '付点四分'], [2, '二分音符']], LOW = 30, HIGH = 240, bpmOf = s => Math.round(s.tempo / (s.unit || 1));
+  const tempoBox = s => `<div class="tempo"><h3>速さ</h3><div class="seg" role="radiogroup" aria-label="数える音符">${UNITS.map(([v, t]) => `<button role="radio" aria-checked="${(s.unit || 1) === v}" data-unit="${v}">${t}</button>`).join('')}</div>
+    <div class="bpm"><button data-step="-2" aria-label="遅くする">−</button><input type="number" inputmode="numeric" id="tempo" aria-label="1分間の拍の数" value="${bpmOf(s)}"><button data-step="2" aria-label="速くする">＋</button></div>
+    <div class="row"><button id="tapBeat">たたいて決める</button><button id="hearBeat">速さを聴く</button></div><p class="sub" id="tempoNote" aria-live="polite">楽譜に「♩=92」とあれば、四分音符の92です。</p></div>`;
+  function bindTempo(s, save = () => {}) {
+    const n = $('#tempo'), unit = () => s.unit || 1, show = () => { n.value = bpmOf(s); };
+    const set = v => { s.tempo = SJ.clamp(Math.round(v) * unit(), LOW, HIGH); save(); };
+    n.oninput = () => { const v = +n.value; if (v * unit() >= LOW && v * unit() <= HIGH) set(v); }; n.onchange = () => { if (+n.value) set(+n.value); show(); }; n.onfocus = () => n.select();
+    document.querySelectorAll('.tempo [data-step]').forEach(b => b.onclick = () => { set(bpmOf(s) + +b.dataset.step); show(); });
+    document.querySelectorAll('.tempo [data-unit]').forEach(b => b.onclick = () => { const v = bpmOf(s); s.unit = +b.dataset.unit; set(v); show(); document.querySelectorAll('.tempo [data-unit]').forEach(x => x.setAttribute('aria-checked', x === b)); });
+    let taps = []; const tap = $('#tapBeat'); tap.onpointerdown = () => { tap.dataset.at = performance.now(); beat(); }; tap.onclick = () => { if (!(performance.now() - tap.dataset.at < 900)) beat(); };
+    const beat = () => { const t = performance.now(); if (t - taps.at(-1) > 2200) taps = []; taps.push(t); taps = taps.slice(-6); if (taps.length < 3) { $('#tempoNote').textContent = '拍に合わせて、続けてたたいてください。'; return; } const gaps = taps.slice(1).map((x, i) => x - taps[i]); set(6e4 / SJ.median(gaps)); show(); $('#tempoNote').textContent = `たたいた速さは ${bpmOf(s)} です。`; };
+    $('#hearBeat').onclick = U.guard(async () => { await A.ready(); if (!n.isConnected) return; A.silence(); const t = A.ctx.currentTime + .08, q = 60 / bpmOf(s); for (let k = 0; k < 8; k++) A.click(t + k * q, k % 4 === 0); });
+  }
   function page(score, editing = false) {
     U.end(); A.micOff(); let sel = -1, marks = {}, undo = [], drawn, names = true, guide = false, r = null;
     U.frame(`<button class="back" data-tab="score">‹ 楽譜の一覧</button><header class="top"><h1>${esc(score.title)}</h1></header><p class="sub part">${U.inst().name}用${U.inst().shift % 12 ? 'の移調譜' : 'の譜面'}・${U.keyName(score.fifths)}</p><div class="sheet" id="sheet"></div>
       <div id="tools"></div><p id="say" class="say" aria-live="polite"></p>
       <button class="go" id="pFight">この曲でライブ</button><div class="row main"><button id="pPlay">手本を聴く</button><button id="pSing">歌って採点</button></div>
-      <div class="card flat"><label>速さ <output id="bpm">${score.tempo}</output><input type="range" id="tempo" min="40" max="160" step="2" value="${score.tempo}"></label>
+      <div class="card flat">${tempoBox(score)}
       <label class="check"><input type="checkbox" id="names" checked>階名を書く</label><label class="check"><input type="checkbox" id="chord" ${U.st.chord ? 'checked' : ''}>和音の伴奏をつける</label>
       <label class="check" id="guideRow" ${U.st.ears ? '' : 'hidden'}><input type="checkbox" id="guide">歌うときも手本を鳴らす</label>${U.earsPick()}
       ${score.builtin ? '' : '<div class="row"><button id="pEdit">音を直す</button><button id="pName">名前を変える</button><button id="pDel">楽譜を消す</button></div>'}</div>`, 'scorepage');
@@ -86,7 +104,7 @@ globalThis.SJ = globalThis.SJ || {};
         if (d.e === 'up' || d.e === 'down' || d.acc) blip(sel); };
     }
     const rows = () => { const t = SJ.timeline(score, U.inst().shift), u = 60 / score.tempo, up = U.voiceShift(t.filter(x => x.type === 'note').map(x => x.concert)); return t.map(x => ({ ...x, concert: x.concert === undefined ? undefined : x.concert + up, t0: x.start * u, t1: (x.start + x.beats) * u })); };
-    const busy = on => { $('#pSing').textContent = on ? '止める' : '歌って採点'; $('#pPlay').hidden = $('#pFight').hidden = on; $('#tempo').disabled = on; };
+    const busy = on => { $('#pSing').textContent = on ? '止める' : '歌って採点'; $('#pPlay').hidden = $('#pFight').hidden = on; document.querySelectorAll('.tempo input,.tempo button').forEach(x => x.disabled = on); };
     const stop = () => { U.end(); A.micOff(); r = null; busy(false); $('#say').textContent = ''; const c = $('#cursor'); c?.setAttribute('x1', -9); c?.setAttribute('x2', -9); };
     const perform = U.guard(async voice => {
       const list = rows(); if (!list.some(x => x.type === 'note')) throw Error('音符がありません。「音を直す」から足してください。');
@@ -109,9 +127,9 @@ globalThis.SJ = globalThis.SJ || {};
         now > end + .35 ? ok() : requestAnimationFrame(loop); }; loop(); }).catch(e => { if (r === me && $('#pSing')) { r = null; busy(false); $('#say').textContent = ''; } throw e; });
       if (!voice) return stop();
       const log = SJ.scorePerformance(list, frames, { late: SJ.LATE }); const res = { log: [], points: 0, combo: 0, maxCombo: 0 }; for (const x of log) { res.log.push({ grade: x.grade, cents: x.cents, label: x.label }); res.points += x.grade.points; res.combo = x.grade.points ? res.combo + 1 : 0; res.maxCombo = Math.max(res.maxCombo, res.combo); marks[x.i] = x.grade.id; if (x.grade.id === 'hana') U.st.hana++; }
-      stop(); U.save(); const again = () => { page(score); }; U.result(res, { key: 'song-' + score.id, title: `${score.title}（速さ ${score.tempo}）`, retry: again }); const sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = SJ.drawScore(score, width() - 32, { marks }).svg; $('.report .lead').after(sheet);
+      stop(); U.save(); const again = () => { page(score); }; U.result(res, { key: 'song-' + score.id, title: `${score.title}（速さ ${UNITS.find(x => x[0] === (score.unit || 1))[1]}=${bpmOf(score)}）`, retry: again }); const sheet = document.createElement('div'); sheet.className = 'sheet'; sheet.innerHTML = SJ.drawScore(score, width() - 32, { marks }).svg; $('.report .lead').after(sheet);
     });
-    $('#pFight').onclick = () => { stop(); SJ.live.song(score); }; $('#pSing').onclick = () => r ? stop() : perform(true); $('#pPlay').onclick = () => perform(false); $('#tempo').oninput = e => { score.tempo = +e.target.value; $('#bpm').textContent = score.tempo; }; $('#tempo').onchange = () => U.save();
+    $('#pFight').onclick = () => { stop(); SJ.live.song(score); }; $('#pSing').onclick = () => r ? stop() : perform(true); $('#pPlay').onclick = () => perform(false); bindTempo(score, () => U.save());
     $('#names').onchange = e => { names = e.target.checked; draw(); }; $('#guide').onchange = e => guide = e.target.checked; $('#chord').onchange = e => { U.st.chord = e.target.checked; U.save(); };
     document.querySelectorAll('.scorepage [data-ears]').forEach(b => b.addEventListener('click', () => { if (r) stop(); $('#guideRow').hidden = b.dataset.ears !== '1'; }));
     if (!score.builtin) { $('#pEdit').onclick = () => { if (r) stop(); editing = !editing; sel = -1; marks = {}; tools(); draw(); $('#sheet').scrollIntoView({ block: 'nearest' }); };
