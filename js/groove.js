@@ -62,9 +62,9 @@ globalThis.SJ = globalThis.SJ || {};
   });
   const frame = r => new Promise((ok, no) => { let t = 0; const go = () => { clearTimeout(t); cancelAnimationFrame(f); r.dead ? no(SJ.ui.STOP) : ok(); }, f = requestAnimationFrame(go); t = setTimeout(go, 200); });
 
-  // 実音クイズ・ドイツ音名クイズを、ビートの出題にする
-  const quiz = (key, title, mon) => { const U = SJ.ui; let make = null; const go = () => play(U)({ mon, key, title, home: mod(SJ.tonicMidiNear(U.fifths(), 60) - U.inst().shift, 12), retry: () => { make = null; go(); }, ask: k => { if (!make || (key === 'german' && k % 10 === 0)) make = U.makers[key](U.inst());
-    const q = make(key === 'german' ? k % 10 : k), width = Math.min(720, $w() - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, SJ.askKey(), width, { hide, also: q.also, ...(innerHeight <= 760 ? { H: 142, s: 8 } : { H: 172, s: 11 }) }), B = draw(q.hide);
+  // 実音クイズを、ビートの出題にする
+  const quiz = (key, title, mon) => { const U = SJ.ui; let make = null; const go = () => play(U)({ mon, key, title, home: mod(SJ.tonicMidiNear(U.fifths(), 60) - U.inst().shift, 12), retry: () => { make = null; go(); }, ask: k => { make ||= U.makers[key](U.inst());
+    const q = make(k), width = Math.min(720, $w() - 8), draw = hide => SJ.drawQuestion(q.n, q.ins.clef, SJ.askKey(), width, { hide, also: q.also, ...(innerHeight <= 760 ? { H: 142, s: 8 } : { H: 172, s: 11 }) }), B = draw(q.hide);
     return { rights: [q.right], pcs: [q.concert], label: q.label, say: q.ask, tell: q.tell, board: `<div class="board small ask"><svg id="q" viewBox="0 0 ${width} ${B.H}" width="${width}" height="${B.H}">${B.inner}</svg><div id="stamp"></div><div class="name"><b>${q.head}</b><small>${q.sub}</small></div></div>`,
       ops: `<div class="opts four">${U.shuffle([q.right, ...q.wrong]).map(v => `<button data-v="${v}"><b>${v}</b>${SJ.concertRead(v) ? `<small>${SJ.concertRead(v)}</small>` : ''}</button>`).join('')}</div>`, reveal: () => { U.$('#q').innerHTML = draw(false).inner; } }; } }); go(); };
   const $w = () => SJ.ui.$('#app').clientWidth;
