@@ -65,6 +65,8 @@ globalThis.SJ = globalThis.SJ || {};
   const reader = { steps: 0, semis: 0 };
   const readInB = on => Object.assign(reader, on ? { steps: 1, semis: 2 } : { steps: 0, semis: 0 });
   // このとき B♭・E♭ が何も付かない「ド」「ファ」なので、♮の付いた B・E（H・E）は「ド♮」「ファ♮」と呼ぶ（ド♯とは言わない）。
+  // 純正律の三和音：根音からの比（長3度5:4、短3度6:5、完全5度3:2）。[半音の数, 平均律とのずれ（セント）]
+  const just = (n, r) => [n, 1200 * Math.log2(r) - n * 100], TRIAD = { major: { 3: just(4, 5 / 4), 5: just(7, 3 / 2) }, minor: { 3: just(3, 6 / 5), 5: just(7, 3 / 2) } };
   const askKey = () => reader.steps ? -2 : 0; // クイズの譜面の調号。B♭をドと読む楽器は、ド（B♭）の長音階の♭2つ
   const solfa = n => { const d = n.d + reader.steps, a = midiOf(n.d, n.alter) + reader.semis - midiOf(d); return SOLFA[mod(d, 7)] + (reader.steps && a > 0 && [0, 3].includes(mod(d, 7)) ? n.alter ? mark(n.alter) : '♮' : mark(a)); };
   // ドレミの l 番目（0 = ド）にあたる、譜面の音名（0 = C）
@@ -199,6 +201,6 @@ globalThis.SJ = globalThis.SJ || {};
     return out;
   }
 
-  Object.assign(SJ, { NAT, SOLFA, reader, readInB, letterOf, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, askKey, english,
+  Object.assign(SJ, { NAT, SOLFA, reader, readInB, letterOf, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, askKey, TRIAD, english,
     concertName, concertRead, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark, SOURCES, readAs, readTip });
 })();

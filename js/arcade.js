@@ -188,5 +188,5 @@ globalThis.SJ = globalThis.SJ || {};
   document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.game) card(d.game); else if (d.start) START[d.start](); else if (d.closet) closet(d.closet === '1' ? 'hair' : d.closet); else if (d.guide) { U.st.guide = d.guide === '1'; U.save(); document.querySelectorAll('[data-guide]').forEach(x => x.setAttribute('aria-checked', x === b)); }
     else if (d.wear) { const [p, id] = d.wear.split(':'); if (P.wear(U.st, p, id)) { SJ.look = P.look(U.st); U.save(); closet(p); } else U.toast('コインが足りません。ゲームや今日の課題で集めましょう。'); } });
-  SJ.arcade = { GAMES, step, sing };
+  SJ.arcade = { GAMES, step, sing, begin };
 })();

@@ -127,5 +127,27 @@ globalThis.SJ = globalThis.SJ || {};
     own(t, rms) { const on = this.past.at(-1), g = on[1]; if (this.leak.length > 20 && this.level < .003) return this.dip = .6; if (!this.level || on[0] > t - .25) return this.dip; this.sung.push(Math.sqrt(Math.max(0, rms * rms - (this.level * g) ** 2))); if (this.sung.length > 12) this.sung.shift();
       const v = median(this.sung); if (this.sung.length > 5 && v > this.level * g * .8) { const want = clamp(v / this.level / 4, .1, .6); if (Math.abs(want - this.dip) > .04) this.dip = want; } return this.dip; }
   }
-  Object.assign(SJ, { Duck, detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, LATE: .2, scorePerformance, clamp });
+  // ハモりの採点：合う高さを探す時間をとり、合った状態が続いた長さで決める。ふるえは0.25秒の中央値でならす
+  class BlendJudge {
+    constructor() { this.near = []; this.kept = []; this.time = [0, 0, 0]; this.now = null; }
+    push(dt, cents) {
+      if (cents === null || Math.abs(cents) > 50) { this.near = []; this.now = null; this.time[0] = Math.max(0, this.time[0] - dt); return { done: false, progress: this.time[0] }; }
+      this.near.push([dt, cents]); let sum = 0, k = this.near.length; while (k > 0 && sum < .25) sum += this.near[--k][0]; this.near = this.near.slice(k); const c = this.now = median(this.near.map(x => x[1])), a = Math.abs(c);
+      this.kept.push(c); if (this.kept.length > 60) this.kept.shift(); this.time[0] = a <= 10 ? this.time[0] + dt : Math.max(0, this.time[0] - dt); if (a <= 25) this.time[1] += dt; this.time[2] += dt;
+      const q = [1, 3, 5].findIndex((need, i) => this.time[i] >= need); return q < 0 ? { done: false, progress: clamp(this.time[0], 0, 1) } : { done: true, grade: GRADES[q], cents: median(this.kept) };
+    }
+  }
+  // 鳴らしている和音がマイクに回り込んだ分を引く。高さは分かっているので、倍音ごとの強さを最小二乗で求める。
+  // 声の倍音と重なる所まで消さないよう、和音だけのときに覚えた強さ（learn）までしか引かない
+  class ChordFilter {
+    constructor(list, sr, n) {
+      const fs = []; for (const f of list.sort((a, b) => a - b)) if (f < sr / 2.5 && !fs.some(x => Math.abs(x - f) < 4)) fs.push(f); this.k = fs.length; this.n = n; this.seen = fs.map(() => []); this.top = fs.map(() => Infinity);
+      this.atoms = fs.flatMap(f => [Math.cos, Math.sin].map(w => Float32Array.from({ length: n }, (_, i) => w(2 * Math.PI * f / sr * i)))); const m = this.atoms.length, G = this.atoms.map((a, r) => Float64Array.from({ length: 2 * m }, (_, c) => { if (c >= m) return +(c - m === r); const b = this.atoms[c]; let s = 0; for (let i = 0; i < n; i++) s += a[i] * b[i]; return s; }));
+      for (let p = 0; p < m; p++) { let q = p; for (let r = p; r < m; r++) if (Math.abs(G[r][p]) > Math.abs(G[q][p])) q = r; [G[p], G[q]] = [G[q], G[p]]; const d = G[p][p]; for (let c = 0; c < 2 * m; c++) G[p][c] /= d; for (let r = 0; r < m; r++) if (r !== p) { const v = G[r][p]; for (let c = 0; c < 2 * m; c++) G[r][c] -= v * G[p][c]; } } this.inv = G.map(r => r.slice(m));
+    }
+    parts(x) { const b = this.atoms.map(a => { let s = 0; for (let i = 0; i < this.n; i++) s += a[i] * x[i]; return s; }); return this.inv.map(r => r.reduce((s, v, i) => s + v * b[i], 0)); }
+    learn(x) { const c = this.parts(x); this.seen.forEach((s, k) => { s.push(Math.hypot(c[2 * k], c[2 * k + 1])); if (s.length > 60) s.shift(); this.top[k] = median(s) * 1.15; }); }
+    clean(x, vol = 1) { const c = this.parts(x); for (let k = 0; k < this.k; k++) { const v = Math.hypot(c[2 * k], c[2 * k + 1]), g = v ? Math.min(1, this.top[k] * vol / v) : 0, a = this.atoms[2 * k], b = this.atoms[2 * k + 1], p = g * c[2 * k], q = g * c[2 * k + 1]; for (let i = 0; i < this.n; i++) x[i] -= p * a[i] + q * b[i]; } return x; }
+  }
+  Object.assign(SJ, { ChordFilter, BlendJudge, Duck, detect, toMidi, toHz, centsFrom, median, GRADES, MISS, gradeOf, rank, HoldJudge, LATE: .2, scorePerformance, clamp });
 })();

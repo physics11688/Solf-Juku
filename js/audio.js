@@ -95,14 +95,14 @@ globalThis.SJ = globalThis.SJ || {};
       } catch (e) { A.micOff(); throw Error(({ NotAllowedError: 'マイクの使用が許可されていません。ブラウザのサイト設定でマイクを「許可」にしてください。', NotFoundError: 'マイクが見つかりません。', NotReadableError: 'ほかのアプリがマイクを使っているようです。閉じてからもう一度押してください。' })[e.name] || e.message); } finally { pending = null; } })();
       return pending;
     },
-    micOff() { wanted = false; A.floor = 0; stream?.getTracks().forEach(t => t.stop()); source?.disconnect(); stream = source = analyser = latest = null; rest(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} },
+    micOff() { wanted = false; A.floor = 0; A.filter = null; stream?.getTracks().forEach(t => t.stop()); source?.disconnect(); stream = source = analyser = latest = null; rest(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} },
     // いまの高さ。声でなければ midi は null。t は窓の中央の時刻。
     listen() {
       if (!analyser) return { midi: null, rms: 0, t: 0 };
       // 120Hzの画面でも、聴くのは1秒に約60回まで（窓は0.085秒あるので、それ以上は同じ答えになる）
       const now = performance.now(); if (latest && now - heardAt < 10) return latest; heardAt = now;
       // 声に数えない小ささなら、高さは計算しない
-      const gate = Math.max(.0025, A.floor || 0); analyser.getFloatTimeDomainData(buf); const r = SJ.detect(buf, ctx.sampleRate, 38, 2100, gate), ok = r.conf > .82 && r.rms > gate;
+      const gate = Math.max(.0025, A.floor || 0); analyser.getFloatTimeDomainData(buf); A.filter?.(buf); const r = SJ.detect(buf, ctx.sampleRate, 38, 2100, gate), ok = r.conf > .82 && r.rms > gate;
       return latest = { midi: ok ? SJ.toMidi(r.f, A.a4) : null, rms: r.rms, t: ctx.currentTime - 2048 / ctx.sampleRate };
     },
   };
