@@ -127,14 +127,15 @@ globalThis.SJ = globalThis.SJ || {};
     own(t, rms) { const on = this.past.at(-1), g = on[1]; if (this.leak.length > 20 && this.level < .003) return this.dip = .6; if (!this.level || on[0] > t - .25) return this.dip; this.sung.push(Math.sqrt(Math.max(0, rms * rms - (this.level * g) ** 2))); if (this.sung.length > 12) this.sung.shift();
       const v = median(this.sung); if (this.sung.length > 5 && v > this.level * g * .8) { const want = clamp(v / this.level / 4, .1, .6); if (Math.abs(want - this.dip) > .04) this.dip = want; } return this.dip; }
   }
-  // ハモりの採点：合う高さを探す時間をとり、合った状態が続いた長さで決める。ふるえは0.25秒の中央値でならす
+  // ハモりの採点：合う高さを探す時間をとり、合った状態が続いた長さで決める。ふるえは0.25秒の中央値でならす。少し外れても、ためた時間はゆっくり減る
   class BlendJudge {
-    constructor() { this.near = []; this.kept = []; this.time = [0, 0, 0]; this.now = null; }
+    // band＝PERFECT の幅（±セント）
+    constructor(band = 10) { this.band = band; this.near = []; this.kept = []; this.time = [0, 0, 0]; this.now = null; }
     push(dt, cents) {
-      if (cents === null || Math.abs(cents) > 50) { this.near = []; this.now = null; this.time[0] = Math.max(0, this.time[0] - dt); return { done: false, progress: this.time[0] }; }
+      if (cents === null || Math.abs(cents) > 50) { this.near = []; this.now = null; this.time[0] = Math.max(0, this.time[0] - dt / 2); return { done: false, progress: this.time[0] }; }
       this.near.push([dt, cents]); let sum = 0, k = this.near.length; while (k > 0 && sum < .25) sum += this.near[--k][0]; this.near = this.near.slice(k); const c = this.now = median(this.near.map(x => x[1])), a = Math.abs(c);
-      this.kept.push(c); if (this.kept.length > 60) this.kept.shift(); this.time[0] = a <= 10 ? this.time[0] + dt : Math.max(0, this.time[0] - dt); if (a <= 25) this.time[1] += dt; this.time[2] += dt;
-      const q = [1, 3, 5].findIndex((need, i) => this.time[i] >= need); return q < 0 ? { done: false, progress: clamp(this.time[0], 0, 1) } : { done: true, grade: GRADES[q], cents: median(this.kept) };
+      this.kept.push(c); if (this.kept.length > 60) this.kept.shift(); this.time[0] = a <= this.band ? this.time[0] + dt : Math.max(0, this.time[0] - dt / 2); if (a <= this.band + 15) this.time[1] += dt; this.time[2] += dt;
+      const q = [1, 2.5, 4].findIndex((need, i) => this.time[i] >= need); return q < 0 ? { done: false, progress: clamp(this.time[0], 0, 1) } : { done: true, grade: GRADES[q], cents: median(this.kept) };
     }
   }
   // 鳴らしている和音がマイクに回り込んだ分を引く。高さは分かっているので、倍音ごとの強さを最小二乗で求める。
