@@ -67,13 +67,13 @@ globalThis.SJ = globalThis.SJ || {};
   // score.tempo は四分音符で数えた速さ、score.unit は何の音符で数えるか（1＝四分、1.5＝付点四分、2＝二分）
   const UNITS = [[1, '四分音符'], [1.5, '付点四分'], [2, '二分音符']], LOW = 30, HIGH = 240, bpmOf = s => Math.round(s.tempo / (s.unit || 1));
   const tempoBox = s => `<div class="tempo"><h3>速さ</h3><div class="seg" role="radiogroup" aria-label="数える音符">${UNITS.map(([v, t]) => `<button role="radio" aria-checked="${(s.unit || 1) === v}" data-unit="${v}">${t}</button>`).join('')}</div>
-    <div class="bpm"><button data-step="-2" aria-label="遅くする">−</button><input type="number" inputmode="numeric" id="tempo" aria-label="1分間の拍の数" value="${bpmOf(s)}"><button data-step="2" aria-label="速くする">＋</button></div>
+    <div class="bpm"><button data-step="-1" aria-label="遅くする">−</button><input type="number" inputmode="numeric" id="tempo" aria-label="1分間の拍の数" value="${bpmOf(s)}"><button data-step="1" aria-label="速くする">＋</button></div>
     <div class="row"><button id="tapBeat">たたいて決める</button><button id="hearBeat">速さを聴く</button></div><p class="sub" id="tempoNote" aria-live="polite">楽譜に「♩=92」とあれば、四分音符の92です。</p></div>`;
   function bindTempo(s, save = () => {}) {
     const n = $('#tempo'), unit = () => s.unit || 1, show = () => { n.value = bpmOf(s); };
     const set = v => { s.tempo = SJ.clamp(Math.round(v) * unit(), LOW, HIGH); save(); };
     n.oninput = () => { const v = +n.value; if (v * unit() >= LOW && v * unit() <= HIGH) set(v); }; n.onchange = () => { if (+n.value) set(+n.value); show(); }; n.onfocus = () => n.select();
-    document.querySelectorAll('.tempo [data-step]').forEach(b => b.onclick = () => { set(bpmOf(s) + +b.dataset.step); show(); });
+    document.querySelectorAll('.tempo [data-step]').forEach(b => U.hold(b, () => { set(bpmOf(s) + +b.dataset.step); show(); }));
     document.querySelectorAll('.tempo [data-unit]').forEach(b => b.onclick = () => { const v = bpmOf(s); s.unit = +b.dataset.unit; set(v); show(); document.querySelectorAll('.tempo [data-unit]').forEach(x => x.setAttribute('aria-checked', x === b)); });
     let taps = []; const tap = $('#tapBeat'); tap.onpointerdown = () => { tap.dataset.at = performance.now(); beat(); }; tap.onclick = () => { if (!(performance.now() - tap.dataset.at < 900)) beat(); };
     const beat = () => { const t = performance.now(); if (t - taps.at(-1) > 2200) taps = []; taps.push(t); taps = taps.slice(-6); if (taps.length < 3) { $('#tempoNote').textContent = '拍に合わせて、続けてたたいてください。'; return; } const gaps = taps.slice(1).map((x, i) => x - taps[i]); set(6e4 / SJ.median(gaps)); show(); $('#tempoNote').textContent = `たたいた速さは ${bpmOf(s)} です。`; };

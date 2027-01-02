@@ -32,7 +32,7 @@
 | **ライブ** | パートナーの鳥が歌った1小節を、次の1小節で歌い返す。会場が盛り上がると次の会場が開く。全8会場 |
 | **ゲーム** | 下の5種類。最高記録が残る |
 | **練習** | 歌う練習・聴きとり・移調クイズ・ドイツ音名クイズ・譜面の読替えの5種類 |
-| **楽譜** | 写真の楽譜を読み取り、速さを決めて（数字・たたく）、お手本を聴く・まねして歌う・直す・歌って採点・ライブにする。歌うときは和音の伴奏がつく |
+| **楽譜** | 写真の楽譜を読み取り、速さを決めて（数字・たたく）、お手本を楽器の音で聴く・まねして歌う（BPMは1ずつ）・直す・歌って採点・ライブにする。歌うときは和音の伴奏がつく |
 | **ホーム** | 今日のおすすめ（歌う・クイズ・ゲーム・ライブを1つずつ）、今日の課題、級。コインをためると、カメレオンを着せ替えられる |
 
 **ゲーム**
@@ -86,6 +86,7 @@ node --test tests/core.test.cjs     # 移調・判定・和音などの計算
 node tests/browser.cjs /tmp/shots   # 全画面を合成した声で通す（Playwright が必要）
 node tests/trouble.cjs              # マイク拒否・通信切れ・画面の回転など（Playwright が必要）
 node tests/bleed.cjs                # 伴奏の回り込みと採点（ffmpeg が必要）
+node tests/tones.cjs                # 楽器の音の音程・立ち上がり・音量（Playwright が必要）
 node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音（ffmpeg が必要。録音の入手方法はファイルの先頭）
 ```
 
@@ -97,6 +98,7 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 | `js/audio.js` | 再生・マイク・時計 |
 | `js/staff.js` `js/glyphs.js` | 五線譜の描画 |
 | `js/demo.js` | お手本モード |
+| `js/tones.js`、`assets/tones/` | お手本で鳴らす楽器の音（`scripts/build_tones.py` が録音から作る。使う楽器のぶんだけ読み込む） |
 | `js/omr.js` | 楽譜写真の読み取り（Web Worker） |
 | `js/sprites.js` | カメレオン・鳥・空と電線の絵、音名ごとの色 |
 | `js/live.js` `js/livedata.js` | ライブと、その旋律・テンポ |
@@ -137,6 +139,8 @@ node tests/real.cjs <録音フォルダ>   # 本物の管楽器の録音1,031音
 
 ## 引き継いだもの・使っているもの
 
+- 楽器の音：[University of Iowa Electronic Music Studios「Musical Instrument Samples」](https://theremin.music.uiowa.edu/MIS.html)（Lawrence Fritts）の録音を加工。用途の制限なく公開されている。録音のない楽器は近い楽器から作る（ピッコロ＝フルート、テナー・バリトンサックス＝アルトサックス、ユーフォニアム＝チューバ）
+- お手本の拍の音（木質クリック）と録音の選び方：otoawane
 - [音あわ音](https://github.com/physics11688/Otoawane)：楽器の移調表、A=442Hz、マイクを始める手順
 - [Beat Paradise](https://github.com/physics11688/Beat-Paradise)：実際に鳴っている時刻での同期、ランクと助言、ライブの伴奏（[ACE Music](https://acemusic.ai) で生成）
 - Bravura（Steinberg）、Mochiy Pop One、Zen Maru Gothic：SIL OFL 1.1（`licenses/`）。Bravura の輪郭は VexFlow 4.2.5 から抽出

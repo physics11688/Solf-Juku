@@ -5,6 +5,16 @@ globalThis.SJ = globalThis.SJ || {};
   let ctx = null, master = null, stream = null, source = null, analyser = null, buf = null, wave = null, pad = null, live = new Set(), pending = null, wanted = false, nap = 0, asleep = false, heardAt = -99, latest = null;
   // 使い終わったら音の出口を閉じる（開いたままだと、無音でもスマホの音声回路が動き続ける）。次に使うとき ready() が開ける。
   function rest() { clearTimeout(nap); nap = setTimeout(() => { if (A.held() || stream || pending) return; if (live.size) return rest(); if (ctx?.state === 'running') { asleep = true; ctx.suspend().catch(() => {}); } }, 2000); }
+  // 楽器 → [録音, 選ぶ音のずれ]。録音のない楽器は同じ仲間の録音を使い、管の長さの違いだけずらす（テナーの音はアルトの5半音上を下げて作る）
+  SJ.VOICES = { piccolo: ['flute', -12], flute: ['flute', 0], oboe: ['oboe', 0], bassoon: ['bassoon', 0], 'eb-clarinet': ['ebcl', 0], 'bb-clarinet': ['bbcl', 0], 'bass-clarinet': ['bcl', 0], 'soprano-sax': ['ssax', 0], 'alto-sax': ['asax', 0], 'tenor-sax': ['asax', 5], 'baritone-sax': ['asax', 12], 'bb-trumpet': ['tpt', 0], 'f-horn': ['horn', 0], trombone: ['tbn', 0], euphonium: ['tuba', -7], 'euphonium-tc': ['tuba', -7], tuba: ['tuba', 0], 'double-bass': ['bass', 0] };
+  // 圧縮した音の頭には、作りかたで変わるすき間が入る。先頭の目印（0.05秒の所の短い音）で位置を合わせる
+  const gaps = new WeakMap(), gapOf = b => { if (!gaps.has(b)) { const d = b.getChannelData(0), n = Math.min(d.length, Math.round(.19 * b.sampleRate)); let k = 0; for (let i = 0; i < n; i++) if (Math.abs(d[i]) > Math.abs(d[k])) k = i; gaps.set(b, k / b.sampleRate - .05); } return gaps.get(b); };
+  // 1音ぶん。拍の頭で音が立ち上がって聞こえるよう、立ち上がりの時間だけ早く（長すぎる所は飛ばして）始める
+  SJ.hornNote = (c, buffer, notes, midi, lean, t, dur, vol, a4 = 442) => {
+    const n = notes.reduce((a, b) => Math.abs(b[0] - midi - lean) < Math.abs(a[0] - midi - lean) ? b : a), rate = 2 ** ((midi - n[0]) / 12) * a4 / 440, gap = gapOf(buffer), rise = n[5] / rate, ahead = Math.min(rise, .05, Math.max(0, t - c.currentTime)), at = t - ahead, o = c.createBufferSource(), g = c.createGain(), end = t + dur;
+    o.buffer = buffer; o.playbackRate.value = rate; o.loop = true; o.loopStart = n[2] + gap; o.loopEnd = n[2] + n[3] + gap;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .008); g.gain.setTargetAtTime(0, Math.max(at + .01, end - .04), .022); o.connect(g); o.start(at, n[1] + gap + (rise - ahead) * rate); o.stop(end + .12); return [o, g];
+  };
   const A = {
     a4: 442,
     held: () => false, // 練習やゲームの途中かどうか。app.js が差し替える
@@ -28,6 +38,18 @@ globalThis.SJ = globalThis.SJ || {};
     click(t, strong) {
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = strong ? 2600 : 1900; g.gain.setValueAtTime(strong ? .16 : .09, t); g.gain.exponentialRampToValueAtTime(.0005, t + .035);
       o.connect(g); g.connect(master); o.start(t); o.stop(t + .05); live.add(o); o.onended = () => { live.delete(o); g.disconnect(); };
+    },
+    // 木質クリック（otoawane の練習用クリックと同じ作り）。短く打って、音程の聴き取りをじゃましない
+    wood(t, strong) {
+      if (A.knock?.sampleRate !== ctx.sampleRate) { const sr = ctx.sampleRate, n = Math.ceil(sr * .05); A.knock = ctx.createBuffer(1, n, sr); const d = A.knock.getChannelData(0); let top = 0;
+        for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(2 * Math.PI * 900 * t) * Math.exp(-t / .015) + .055 * Math.sin(2 * Math.PI * 1350 * t) * Math.exp(-t / .009)) * Math.sin(Math.PI / 2 * Math.min(1, t / .0025)) ** 2 * Math.exp(-Math.max(0, t - .003) / .006); top = Math.max(top, Math.abs(d[i])); } for (let i = 0; i < n; i++) d[i] /= top; }
+      const o = ctx.createBufferSource(), g = ctx.createGain(); o.buffer = A.knock; g.gain.value = strong ? .8 : .4; o.connect(g); g.connect(master); o.start(t); live.add(o); o.onended = () => { live.delete(o); g.disconnect(); };
+    },
+    // 楽器の音。録音を1回だけ読み込んで覚えておく。返す関数は tone と同じ使いかた
+    async horn(id) {
+      const v = SJ.VOICES[id]; if (!v) return null; await A.ready(); const own = ctx, [file, lean] = v;
+      const buffer = await (own.horns ||= {})[file]?.catch(() => null) || await (own.horns[file] = (async () => { const r = await fetch(`assets/tones/${file}.mp3`); if (!r.ok) throw Error('楽器の音を読み込めませんでした。'); const raw = await r.arrayBuffer(); return new Promise((ok, no) => own.decodeAudioData(raw, ok, no)); })());
+      return (midi, t, dur, vol = 1) => { const [o, g] = SJ.hornNote(own, buffer, SJ.HORNS[file], midi, lean, t, dur, vol, A.a4); g.connect(master); live.add(o); o.onended = () => { live.delete(o); g.disconnect(); }; };
     },
     drum(t, kind) {
       if (!A.noise) { A.noise = ctx.createBuffer(1, ctx.sampleRate * .2, ctx.sampleRate); const d = A.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
