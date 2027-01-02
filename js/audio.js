@@ -47,6 +47,9 @@ globalThis.SJ = globalThis.SJ || {};
         g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .03); g.gain.setTargetAtTime(v * .7, t + .03, .35); g.gain.setTargetAtTime(0, Math.max(t + .03, e - .07), .03); o.connect(g); g.connect(bus); o.start(t); o.stop(e + .12); live.add(o); left++; o.onended = () => { live.delete(o); g.disconnect(); if (!--left) duck.disconnect(); }; }
       return v => duck.gain.setTargetAtTime(v, ctx.currentTime, .035);
     },
+    // ビート用のバンド（js/band.js）。打楽器の粒立ちをつぶさないよう、出口は専用のゆるい圧縮にする
+    async band() { const set = await SJ.band.samples(ctx), c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 8; c.ratio.value = 6; c.attack.value = .006; c.release.value = .14; c.connect(ctx.destination);
+      return new SJ.band.Band(ctx, c, set, { a4: A.a4, keep: (o, g) => { live.add(o); o.onended = () => { live.delete(o); g.disconnect(); }; }, gone: () => c.disconnect() }); },
     PAD: [0, 1, .5, .3, .14, .08, .04], BASS: 1.25, CHORD: .15,
     silence() { for (const o of live) { try { o.stop(); } catch {} } live.clear(); rest(); },
     // 耳に届いている時刻
