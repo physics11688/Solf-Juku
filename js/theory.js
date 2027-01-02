@@ -8,6 +8,7 @@ globalThis.SJ = globalThis.SJ || {};
   const mod = (a, n) => ((a % n) + n) % n;
 
   // shift = 記譜音 − 実音（半音）。音あわ音 (Otoawane) の移調表と同じ値。
+  // doB = 譜面は実音のままで、ドレミはB♭をドと読む楽器（ヘ音記号の低音金管）。設定で変えられる。
   // steps = 同じ移調を音名の段数で数えたもの。base = 練習の主音を置くあたりの記譜音。
   const INSTRUMENTS = [
     { id: 'piccolo', name: 'ピッコロ', shift: -12, steps: -7, clef: 'treble', base: 72, fifths: -2 },
@@ -23,10 +24,10 @@ globalThis.SJ = globalThis.SJ || {};
     { id: 'baritone-sax', name: 'バリトンサックス', shift: 21, steps: 12, clef: 'treble', base: 65, fifths: 0 },
     { id: 'bb-trumpet', name: 'B♭トランペット／コルネット', shift: 2, steps: 1, clef: 'treble', base: 60, fifths: 0 },
     { id: 'f-horn', name: 'Fホルン', shift: 7, steps: 4, clef: 'treble', base: 60, fifths: 0 },
-    { id: 'trombone', name: 'トロンボーン', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2 },
-    { id: 'euphonium', name: 'ユーフォニアム（ヘ音記号）', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2 },
+    { id: 'trombone', name: 'トロンボーン', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2, doB: true },
+    { id: 'euphonium', name: 'ユーフォニアム（ヘ音記号）', shift: 0, steps: 0, clef: 'bass', base: 46, fifths: -2, doB: true },
     { id: 'euphonium-tc', name: 'ユーフォニアム（ト音記号）', shift: 14, steps: 8, clef: 'treble', base: 60, fifths: 0 },
-    { id: 'tuba', name: 'チューバ', shift: 0, steps: 0, clef: 'bass', base: 41, fifths: -2 },
+    { id: 'tuba', name: 'チューバ', shift: 0, steps: 0, clef: 'bass', base: 41, fifths: -2, doB: true },
     { id: 'double-bass', name: 'コントラバス', shift: 12, steps: 7, clef: 'bass', base: 46, fifths: -2 },
     { id: 'concert', name: '打楽器・その他（実音）', shift: 0, steps: 0, clef: 'treble', base: 60, fifths: 0 },
   ];
@@ -60,7 +61,12 @@ globalThis.SJ = globalThis.SJ || {};
     return { d, alter };
   }
   const mark = a => ({ '-2': '𝄫', '-1': '♭', 0: '', 1: '♯', 2: '𝄪' })[a] ?? '';
-  const solfa = n => SOLFA[mod(n.d, 7)] + mark(n.alter);
+  // ドレミの読み。B♭＝ドで読む人には、譜面の音を長2度上の名前で呼ぶ（譜面と鳴る音は変わらない）。
+  const reader = { steps: 0, semis: 0 };
+  const readInB = on => Object.assign(reader, on ? { steps: 1, semis: 2 } : { steps: 0, semis: 0 });
+  const solfa = n => { const d = n.d + reader.steps; return SOLFA[mod(d, 7)] + mark(midiOf(n.d, n.alter) + reader.semis - midiOf(d)); };
+  // ドレミの l 番目（0 = ド）にあたる、譜面の音名（0 = C）
+  const letterOf = l => mod(l - reader.steps, 7);
   // 実音は合奏で使う言い方（英語音名）で示す。
   const english = n => LETTERS[mod(n.d, 7)] + mark(n.alter);
   const concertName = midi => english(spell(midi, -2));
@@ -187,6 +193,6 @@ globalThis.SJ = globalThis.SJ || {};
     return out;
   }
 
-  Object.assign(SJ, { NAT, SOLFA, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
+  Object.assign(SJ, { NAT, SOLFA, reader, readInB, letterOf, INSTRUMENTS, LESSONS, mod, instrument, midiOf, keyAlters, tonicLetter, tonicMidiNear, spell, solfa, english,
     concertName, concertRead, germanFor, twin, transposeKey, transposeScore, withAlters, beatsOf, timeline, degreeNote, makeQuestions, mark, SOURCES, readAs, readTip });
 })();

@@ -67,7 +67,7 @@ globalThis.SJ = globalThis.SJ || {};
   }
   // 1音だけの板書。右側は声の軌跡を描く場所。
   function drawQuestion(n, clef, fifths, width, { hide = false, also = null, s = 15, H = SJ.clamp(Math.round((globalThis.innerHeight || 600) * .38), 260, 340) } = {}) {
-    const base = H / 2 + 2 * s, h = head(clef, fifths, s, base, s), x = h.x + s * (also ? 5.4 : 1.4);
+    const base = H / 2 + 2 * s, h = head(clef, fifths, s, base, s), x = h.x + s * (also ? 6.4 : 1.4);
     let o = lines(s * .5, width - s * .5, base, s) + h.svg; const y = yOf(n.d, clef, base, s);
     if (!hide) for (const q of also ? [n, also] : [n]) o += note({ ...q, dur: 4, acc: q.alter === keyAlters(fifths)[mod(q.d, 7)] ? null : q.alter }, clef, x, base, s, 'target');
     return { inner: o, y, x0: x + s * 3.2, H };

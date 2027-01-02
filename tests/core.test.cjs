@@ -70,3 +70,8 @@ test('譜面の読替え：実音が変わらず、コツの段数とも合う',
  const tp=S.instrument('bb-trumpet'),b=S.SOURCES[0];assert.deepEqual(S.readAs({clef:'bass',fifths:-2,items:[20,22,24].map(d=>({type:'note',d,acc:null,dur:1}))},b,tp).labels,['ド','ミ','ソ']);assert.deepEqual(S.readTip(b,tp),{step:3,keys:2});assert.deepEqual(S.readTip(b,S.instrument('alto-sax')),{step:0,keys:3});
 });
 test('高さ：チューバの最低音域（F♯1・G1）も聴きとる',()=>{for(const sr of [44100,48000])for(const m of [30,31,33]){const f=S.toHz(m,442),r=S.detect(tone(f,sr,4096,[.4,1,.9,.7,.5,.3]),sr);assert.ok(r.conf>.82&&Math.abs(1200*Math.log2(r.f/f))<8,sr+' '+m+' '+r.f)}});
+
+test('B♭をドと読む楽器：名前だけが変わり、譜面の音は変わらない',()=>{const names=id=>{const i=S.instrument(id);S.readInB(!!i.doB);return [-2,0,2,3,5,7,9].map(k=>S.solfa(S.spell(60+k,-2)))};
+ try{for(const id of ['trombone','euphonium','tuba'])assert.deepEqual(names(id),S.SOLFA,id);for(const id of ['bassoon','double-bass','flute'])assert.equal(names(id)[0],'シ♭',id);
+  S.readInB(true);for(let m=40;m<64;m++)for(const f of [-5,-2,0,3]){const n=S.spell(m,f),x=S.solfa(n),l=S.SOLFA.findIndex(q=>x.startsWith(q)&&/^[♭♯𝄪𝄫]?$/u.test(x.slice(q.length)));assert.equal(S.mod(S.NAT[l]+({'♭':-1,'♯':1,'𝄪':2,'𝄫':-2}[x.slice(S.SOLFA[l].length)]||0),12),S.mod(m+2,12),x)}
+  assert.equal(S.letterOf(0),6);const tp=S.SOURCES.find(s=>s.id==='bb');assert.deepEqual(S.readAs({clef:'treble',fifths:0,items:[28,30,32].map(d=>({type:'note',d,acc:null,dur:1}))},tp,S.instrument('trombone')).labels,['ド','ミ','ソ'])}finally{S.readInB(false)}});

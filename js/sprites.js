@@ -12,7 +12,7 @@ globalThis.SJ = globalThis.SJ || {};
   // ---- 音名の色：ドレミファソラシ。[体, もよう, おなか]
   const TONES = [['#ff4a3d', '#c01f35'], ['#ff9a1f', '#d85f00'], ['#ffd42e', '#ef9a00'], ['#36c96b', '#15894a'], ['#1fb6ff', '#2f6bff'], ['#4a5bff', '#2a2fb5'], ['#a04dff', '#6a1fc4']].map(([a, b]) => [a, b, mix(a, '#ffffff', .72)]);
   // 楽譜上の位置（音名の通し番号。間は小数）→ 色。間の高さは隣の色と混ざる
-  const tone = d => { const i = Math.floor(d), k = d - i, a = TONES[SJ.mod(i, 7)], b = TONES[SJ.mod(i + 1, 7)]; return k < .02 ? a : a.map((c, n) => mix(c, b[n], k)); };
+  const tone = at => { const d = at + SJ.reader.steps, i = Math.floor(d), k = d - i, a = TONES[SJ.mod(i, 7)], b = TONES[SJ.mod(i + 1, 7)]; return k < .02 ? a : a.map((c, n) => mix(c, b[n], k)); };
 
   const eye = (g, x, y, r, o) => { if (o.shut) { g.lineWidth = r * .32; g.strokeStyle = INK; g.beginPath(); g.moveTo(x - r * .8, y + r * .25); g.quadraticCurveTo(x, y - r * .75, x + r * .8, y + r * .25); g.stroke(); return; }
     disc(g, x, y, r, '#fff', Math.max(6, r * .15)); const px = x + r * .24, py = y + r * (o.up ? -.18 : .02); disc(g, px, py, r * .56, INK); disc(g, px - r * .2, py - r * .22, r * .2, '#fff'); disc(g, px + r * .18, py + r * .22, r * .09, '#fff');
@@ -89,7 +89,7 @@ globalThis.SJ = globalThis.SJ || {};
   // 五線＝電線。白い帯の上にまっすぐ張り、右端の電柱に留める
   function wires(g, w, top, bottom, base, s) { g.fillStyle = 'rgba(255,255,255,.86)'; g.fillRect(0, top, w, bottom - top); g.lineWidth = 2.5; g.strokeStyle = INK; g.beginPath(); g.roundRect(w - s * .95, -20, s * .62, 9999, 3); g.fillStyle = '#a8683c'; g.fill(); g.stroke(); g.beginPath(); g.lineWidth = 1.8; for (let q = 0; q < 5; q++) { g.moveTo(0, base - q * s); g.lineTo(w, base - q * s); } g.stroke(); for (let q = 0; q < 5; q++) disc(g, w - s * .64, base - q * s, s * .17, '#fff', 1.8); }
   // ゲーム画面の下に並べる、音名の色見本。now の音を大きくする
-  function palette(g, x, y, w, r, now) { const step = w / 7; for (let q = 0; q < 7; q++) { const on = now !== null && now !== undefined && SJ.mod(Math.round(now), 7) === q, z = on ? r * 1.35 : r; disc(g, x + step * (q + .5), y, z, TONES[q][0], on ? 4 : 2.5); g.font = `${z * .95}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = z * .35; g.strokeStyle = INK; const t = SJ.SOLFA[q], ty = y + z * .34; g.strokeText(t, x + step * (q + .5), ty); g.fillStyle = '#fff'; g.fillText(t, x + step * (q + .5), ty); } }
+  function palette(g, x, y, w, r, now) { const step = w / 7; for (let q = 0; q < 7; q++) { const on = now !== null && now !== undefined && SJ.mod(Math.round(now) + SJ.reader.steps, 7) === q, z = on ? r * 1.35 : r; disc(g, x + step * (q + .5), y, z, TONES[q][0], on ? 4 : 2.5); g.font = `${z * .95}px "SJ Hand",sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = z * .35; g.strokeStyle = INK; const t = SJ.SOLFA[q], ty = y + z * .34; g.strokeText(t, x + step * (q + .5), ty); g.fillStyle = '#fff'; g.fillText(t, x + step * (q + .5), ty); } }
 
   const svg = (w, h, bg, body) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax slice"><rect width="${w}" height="${h}" fill="${bg}"/>${body}</svg>`)}')`;
   const parts = (i, w, h) => `<linearGradient id="g" x2="0" y2="1"><stop stop-color="${SKIES[i % 8][0]}"/><stop offset="1" stop-color="${SKIES[i % 8][1]}"/></linearGradient><rect width="${w}" height="${h}" fill="url(#g)"/>${scene(i, w, h).map(([d, f, a]) => `<path d="${d}" fill="${f}" opacity="${a}"/>`).join('')}`;

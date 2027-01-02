@@ -3,10 +3,11 @@ globalThis.SJ = globalThis.SJ || {};
 (() => {
   const A = SJ.audio, $ = s => document.querySelector(s), app = () => $('#app');
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const KEY = 'solfejuku-v1', DEF = { inst: null, fifths: null, a4: 442, voice: 'high', mode: 'echo', hana: 0, best: {}, clear: {}, ears: false, notes: {}, scores: [], coins: 0, own: [], look: {}, guide: true, chord: true };
+  const KEY = 'solfejuku-v1', DEF = { inst: null, fifths: null, doB: null, a4: 442, voice: 'high', mode: 'echo', hana: 0, best: {}, clear: {}, ears: false, notes: {}, scores: [], coins: 0, own: [], look: {}, guide: true, chord: true };
   let st; try { st = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { st = { ...DEF }; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); return true; } catch { return false; } };
   const inst = () => SJ.instrument(st.inst), fifths = () => st.fifths ?? inst().fifths, tonic = () => SJ.tonicMidiNear(fifths(), inst().base);
+  const inB = () => st.doB ?? !!inst().doB; // ドレミの読み：B♭をドと読むか
   const keyName = f => SJ.solfa(SJ.spell(SJ.tonicMidiNear(f, 60), f)) + 'の長音階';
   let run = null;
   const STOP = Symbol('stop');
@@ -31,7 +32,7 @@ globalThis.SJ = globalThis.SJ || {};
   const frame = (body, cls = '') => { app().className = cls; app().innerHTML = body; window.scrollTo(0, 0); };
   const back = (to, label) => `<button class="back" ${to}>‹ ${label}</button>`;
   function home(s = subject) {
-    end(); A.micOff(); subject = s; if (!st.inst) return setup(true); const now = DRILLS[s] ? 'practice' : s;
+    end(); A.micOff(); subject = s; if (!st.inst) return setup(true); SJ.readInB(inB()); const now = DRILLS[s] ? 'practice' : s;
     frame(`<header class="top"><canvas class="solo" data-hero></canvas><h1>ソルフェー塾</h1><button class="me" data-go="setup" aria-label="楽器と声の設定（${inst().name}）"><small>楽器</small><b>${inst().name.split('／')[0]}</b></button></header><section id="desk"></section>
       <nav class="tabs">${Object.entries(TABS).map(([k, [v, d]]) => `<button ${k === now ? 'aria-current="page"' : ''} data-tab="${k}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${v}</button>`).join('')}</nav>`, 'home');
     ({ home: deskHome, practice: deskPractice, sing: deskSing, lesson: deskLesson, ear: deskEar, quiz: deskQuiz, german: deskGerman, read: () => SJ.readDesk($('#desk')), game: () => SJ.gameDesk($('#desk')), score: () => SJ.scoreDesk($('#desk')) })[s](); SJ.paintAll(app());
@@ -79,7 +80,7 @@ globalThis.SJ = globalThis.SJ || {};
   function deskQuiz() {
     $('#desk').innerHTML = `${drills()}${coach(1, '「実音B♭（ベー）ください」。すぐ自分の音が出せる？ 実音と楽譜を行き来する10問。')}
       <button class="go" data-quiz="1">10問始める</button><div class="center">${stars(starOf('quiz'))}</div>
-      <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => SJ.concertName(60 + n - inst().shift)).map(n => `<td>${n}<small>${SJ.concertRead(n)}</small></td>`).join('')}</tr></table>`;
+      <table class="conv"><caption>${inst().name}の早見表</caption><tr><th>楽譜</th>${[0, 1, 2, 3, 4, 5, 6].map(l => `<td>${SJ.SOLFA[l]}</td>`).join('')}</tr><tr><th>実音</th>${SJ.NAT.map(n => SJ.concertName(60 + n - inst().shift - SJ.reader.semis)).map(n => `<td>${n}<small>${SJ.concertRead(n)}</small></td>`).join('')}</tr></table>`;
   }
 
   function deskGerman() {
@@ -94,13 +95,13 @@ globalThis.SJ = globalThis.SJ || {};
     frame(`${first ? '' : back('data-go="home"', '戻る')}<header class="top"><h1>${first ? 'ソルフェー塾' : '設定'}</h1></header><div class="card">${first ? '<p class="lead">自分の楽器の楽譜で、音程の感覚を鍛える塾です。まず楽器を選んでください。</p>' : ''}
       <label>楽器<select id="sInst">${SJ.INSTRUMENTS.map(i => `<option value="${i.id}" ${i.id === cur ? 'selected' : ''}>${i.name}</option>`).join('')}</select></label><p class="sub" id="sNote"></p>
       <fieldset><legend>歌いやすい高さ</legend><div class="seg" role="radiogroup">${[['high', '高めの声'], ['low', '低めの声'], ['real', '楽器と同じ高さ']].map(([k, v]) => `<button role="radio" aria-checked="${st.voice === k}" data-voice="${k}">${v}</button>`).join('')}</div></fieldset>
-      <details ${first ? '' : 'open'}><summary>細かい設定${first ? '（あとで変えられます）' : ''}</summary><label>練習する調（楽譜の調）<select id="sKey"></select></label>
-      <label>基準の高さ（ラ）<select id="sA4">${[440, 441, 442, 443, 444].map(v => `<option ${v === st.a4 ? 'selected' : ''}>${v}</option>`).join('')}</select></label></details>
+      <details ${first ? '' : 'open'}><summary>細かい設定${first ? '（あとで変えられます）' : ''}</summary><fieldset id="sRead"><legend>ドレミの読みかた</legend><div class="seg" role="radiogroup"><button role="radio" data-dob="1">B♭をドと読む</button><button role="radio" data-dob="">Cをドと読む</button></div></fieldset><label>練習する調（楽譜の調）<select id="sKey"></select></label>
+      <label>基準の高さ（実音A）<select id="sA4">${[440, 441, 442, 443, 444].map(v => `<option ${v === st.a4 ? 'selected' : ''}>${v}</option>`).join('')}</select></label></details>
       <button class="go" id="sOk">${first ? '入塾する' : '決定'}</button></div>`);
-    let f = st.fifths; const sync = () => { const i = SJ.instrument($('#sInst').value), k = f ?? i.fifths; $('#sNote').textContent = i.shift ? `楽譜のドを吹くと、実音の${SJ.concertName(60 - i.shift)}が鳴ります。` : '楽譜に書かれた音が、そのまま実音です。';
-      $('#sKey').innerHTML = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${v === k ? 'selected' : ''}>${keyName(v)}${i.shift ? `（実音 ${SJ.concertName(SJ.tonicMidiNear(v, 60) - i.shift)}）` : ''}</option>`).join(''); };
-    sync(); $('#sInst').onchange = () => { f = null; sync(); }; $('#sKey').onchange = e => f = +e.target.value;
-    $('#sOk').onclick = () => { st.inst = $('#sInst').value; const v = +$('#sKey').value; st.fifths = v === inst().fifths ? null : v; st.a4 = A.a4 = +$('#sA4').value; save(); home(); };
+    let f = st.fifths, b = st.doB; const sync = () => { const i = SJ.instrument($('#sInst').value), k = f ?? i.fifths, on = i.clef === 'bass' && (b ?? !!i.doB); SJ.readInB(on); $('#sRead').hidden = i.clef !== 'bass'; document.querySelectorAll('[data-dob]').forEach(x => x.setAttribute('aria-checked', !!x.dataset.dob === on)); $('#sNote').textContent = on ? '譜面は実音のヘ音記号、ドレミはB♭をドと読みます。' : i.shift ? `楽譜のドを吹くと、実音の${SJ.concertName(60 - i.shift)}が鳴ります。` : '楽譜に書かれた音が、そのまま実音です。';
+      $('#sKey').innerHTML = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${v === k ? 'selected' : ''}>${keyName(v)}${i.shift || on ? `（実音 ${SJ.concertName(SJ.tonicMidiNear(v, 60) - i.shift)}）` : ''}</option>`).join(''); };
+    sync(); $('#sInst').onchange = () => { f = b = null; sync(); }; document.querySelectorAll('[data-dob]').forEach(x => x.onclick = () => { b = !!x.dataset.dob; sync(); }); $('#sKey').onchange = e => f = +e.target.value;
+    $('#sOk').onclick = () => { st.inst = $('#sInst').value; st.doB = b === null || b === !!inst().doB ? null : b; const v = +$('#sKey').value; st.fifths = v === inst().fifths ? null : v; st.a4 = A.a4 = +$('#sA4').value; save(); home(); };
   }
 
   // 歌いやすい高さへ、フレーズごとまとめてオクターブ移す。
@@ -161,7 +162,7 @@ globalThis.SJ = globalThis.SJ || {};
     result(r, { mon, win: r.heat >= .5, total: 10, key, title, retry: go, note: 'PERFECTは5秒以内、GREATは10秒以内の正解です。' });
   }); return go; };
   const quiz = quizzes('quiz', '移調クイズ', 1, i => { const used = new Set(); return k => {
-    let toConcert, m, id; do { toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = toConcert + '' + SJ.mod(m, 12); } while (used.has(id) || (k < 5 && SJ.spell(m, i.fifths).alter && Math.random() < .8)); used.add(id);
+    let toConcert, m, id; do { toConcert = Math.random() < .5; m = i.base - 5 + (Math.random() * 13 | 0); id = toConcert + '' + SJ.mod(m, 12); } while (used.has(id) || (k < 5 && /[♭♯]/.test(SJ.solfa(SJ.spell(m, -1))) && Math.random() < .8)); used.add(id);
     const W = x => SJ.solfa(SJ.spell(x, -1)), C = x => SJ.concertName(x), CR = x => `${C(x)}（${SJ.concertRead(C(x))}）`, name = x => toConcert ? C(x - i.shift) : W(x), right = name(m), wrong = [];
     for (const d of shuffle([i.shift, -i.shift, 1, -1, 2, -2, 5, 7, 3, -3])) { const v = name(m + d); if (v !== right && !wrong.includes(v) && wrong.length < 3) wrong.push(v); }
     const n = { ...SJ.spell(m, -1), midi: m }; return { ins: i, n, also: SJ.octave(n, i.clef), hide: !toConcert, head: toConcert ? W(m) : C(m - i.shift), sub: toConcert ? '楽譜の音' : `${SJ.concertRead(C(m - i.shift))}（実音）`, ask: toConcert ? `自分の楽譜の「${W(m)}」。実音は？` : `「実音${CR(m - i.shift)}ください」。自分の楽譜ではどの音？`, right, wrong, label: W(m), tell: `楽譜の${W(m)} ＝ 実音の${CR(m - i.shift)}`, concert: m - i.shift };
